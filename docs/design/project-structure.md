@@ -1779,11 +1779,14 @@ R2 두 번째 조각. FR-14("수요·활동·업무")의 핵심 검수 기준인
 뿐이었다. 참여 배치(`ActivityAssignment`, "누가 참여하는가")와는 다른
 데이터라 새 모델 `Task`로 추가했다.
 
-- **지금은 활동에만 붙는다**: v1.0 §7 데이터표는 업무의 부모를 "활동·결정"
-  둘로 적어 두지만, 결정(Decision, FR-15)은 아직 없어 `activityId`를
-  필수로 뒀다. 결정을 만들 때 `decisionId`를 추가하면서 `Contribution`의
-  활동/필요 xor 체크(`20260916095244_add_contribution_activity_need_xor_check`)와
-  같은 자리에서 "활동 또는 결정 중 하나" 제약을 다시 검토할 것.
+- **활동 또는 결정, 정확히 하나에 붙는다**: v1.0 §7 데이터표가 업무의 부모로
+  적어 둔 "활동·결정" 중, 당시엔 결정(Decision, FR-15)이 없어 `activityId`만
+  필수였다. 결정을 추가하면서(아래 "회의·결정" 절) 둘 다 선택으로 바꾸고
+  `Contribution`의 활동/필요 xor 체크와 같은 원칙으로 raw SQL CHECK 제약
+  (`tasks_activity_or_decision_xor`, `20261204083251_add_decision`)을 추가해
+  정확히 하나만 채워지게 강제했다 — 둘 다 비거나 둘 다 채워진 생성은 DB가
+  거부한다(검증 이력 참고). 기존 FK(`activityId`가 필수였을 때 만든
+  RESTRICT)도 선택 필드의 Prisma 기본값인 SET NULL로 다시 맞췄다.
 - **담당자는 다른 책임자류 필드와 같은 원칙으로 문자열 참조다**:
   `Activity.managerAccountId`·`approverAccountId`가 이미 Account를 Prisma
   관계가 아니라 문자열로만 참조하고 있어(권한·결재 위임 관련 필드는 전부
@@ -1791,14 +1794,43 @@ R2 두 번째 조각. FR-14("수요·활동·업무")의 핵심 검수 기준인
 - **상태 전이는 필요·활동과 같은 "이름 붙은 전이표" 패턴이다**
   (`task-status.ts`): 예정→진행중→완료 또는 취소, 완료·취소에서 다시
   열기만 둔 단순한 4상태 — 필요·활동만큼 복잡한 흐름 요구사항이 없어서다.
-- **관리 권한은 지금은 활동 책임자로만 한정한다**: 업무 등록·상태 변경
-  모두 `activity.managerAccountId` 기준이다. 담당자 본인이 자기 업무
+- **관리 권한은 부모에 따라 갈린다**: 활동 소속 업무는 그 활동 책임자
+  (`activity.managerAccountId`)만, 결정 소속 업무는 `DECISION_ROLES`
+  보유자만 등록·상태 변경할 수 있다(`/api/tasks/[id]/transition`이 `task.activity`
+  존재 여부로 둘을 가른다 — 회의·결정 절 참고). 담당자 본인이 자기 업무
   상태를 스스로 바꾸는 자가 처리 기능은 범위 밖으로 남겨뒀다(아래 "아직
   없는 것" 참고) — FR-14의 "담당자·기한·상태 추적" 자체에는 꼭 필요하지
   않고, 범위를 좁게 유지하기 위해서다.
 - **화면**: 활동 상세(`/activities/[activityId]`)에 "업무" 절을 추가했다
   (책임자에게만 보임) — 목록·등록 폼·상태 전이 버튼. 서비스 분류 절
   바로 다음, 하위 활동 절 앞에 뒀다.
+
+## 회의·결정 (`/decisions`, FR-15(R2) 구현)
+
+R2 세 번째 조각이자 "회의 → 결정 → 담당 업무 → 이행 확인" 흐름의 마지막
+고리. 안건·결정문·결정 주체·일자를 기록하는 `Decision` 모델을 추가하고,
+방금 만든 `Task`를 "담당 업무"로 그대로 재사용한다(새 상태 모델을 또
+만들지 않는다).
+
+- **"이행 확인"은 별도 필드가 아니라 연결된 Task의 상태로 본다**: `Decision`
+  자체에는 진행 상태 필드가 없다 — `Task`가 이미 예정/진행중/완료/취소
+  상태를 갖고 있어, 결정 상세 화면이 연결된 업무 목록을 "이행 현황"으로
+  그대로 보여준다(완료 건수/전체 건수). 같은 개념을 두 곳에서 따로
+  추적하지 않기 위한 선택이다.
+- **결정 주체는 `Subject`를 재사용한다**: 이사회 등 결정 주체는 이미 있는
+  `Subject`(PERSON이 아닌 유형 — ORG_UNIT·ORGANIZATION·TEAM)를 참조한다.
+  별도 "기구" 개념을 새로 만들지 않는다.
+- **활동과는 느슨하게 연결된다**: 활동 운영 중 나온 결정이면 `activityId`를
+  채우고, 조합 전체(이사회 등) 결정처럼 특정 활동에 속하지 않으면 비워둔다
+  — 업무흐름표가 의사결정을 활동과 별개의 흐름으로 그리고 있어서다.
+- **권한은 `DECISION_ROLES`(`BOARD`·`SECRETARIAT`·`SYSTEM_ADMIN`)**:
+  `src/lib/auth/roles.ts`에 새로 추가했다. 결정은 활동처럼 책임자 1명이
+  분명한 구조가 아니라, 의사결정 주체·운영 전반을 다루는 역할의 공동
+  소관으로 봤다. 목록·상세 조회는 로그인한 누구나 가능하고(활동·상담·수요
+  목록과 같은 원칙), 등록·업무 관리만 이 역할로 제한한다.
+- **홈 화면 연동**: `DECISION_ROLES` 보유자에게 "운영 현황" 절에 "결정에
+  딸린 미완료 업무 N건" 카드를 추가했다(기존 isAdmin 전용 절을 조건만
+  넓혀 재사용).
 
 ## 화면과 요구사항 번호의 연결
 
@@ -2482,3 +2514,14 @@ npm run dev                  # http://localhost:3000
     업무가 정확히 따라옴을 확인; `npm run lint`, `next build` 통과(활동
     상세 화면의 새 "업무" 절, API 라우트 2개 포함). 검증 후 테스트
     데이터 삭제
+  - 회의·결정(`Decision`): 빈 로컬 DB에 `prisma migrate deploy` 전체 적용
+    확인(기존 `tasks.activityId` FK를 RESTRICT→SET NULL로 바꾸는 `DROP
+    CONSTRAINT`/재생성 포함); 결정 1건을 등록하고 `displayId`가 DEC-0001로
+    채번됨, 결정 주체(Subject)가 관계 포함 조회로 정확히 따라옴을 확인;
+    그 결정에 딸린 업무를 만들어 `decisionId`만으로(activityId 없이)
+    생성됨을 확인; **xor 제약을 실제로 위반시켜** activityId·decisionId가
+    둘 다 비거나 둘 다 채워진 Task 생성이 DB 수준에서 거부됨을 직접
+    확인(`tasks_activity_or_decision_xor`); `npm run lint`, `next build`
+    통과(`/decisions`, `/decisions/new`, `/decisions/[id]` 새 화면과 API
+    라우트 2개, `/api/tasks/[id]/transition` 권한 분기 포함). 검증 후
+    테스트 데이터 삭제

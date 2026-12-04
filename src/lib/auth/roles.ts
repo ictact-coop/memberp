@@ -55,6 +55,10 @@ export const ACTIVITY_OPERATIONS_ROLES: PermissionRole[] = [
   "SYSTEM_ADMIN",
 ];
 
+// 회의·결정(FR-15) 등록·관리 — 결정은 특정 활동 책임자 소관이 아니라 의사결정
+// 주체(이사회 등)·운영 전반을 다루는 역할의 몫으로 본다.
+export const DECISION_ROLES: PermissionRole[] = ["BOARD", "SECRETARIAT", "SYSTEM_ADMIN"];
+
 // 담당자 확인함(/review)은 두 가지 방식 중 하나로 접근 자격을 얻는다:
 // 1) 역할 부여(ACTIVITY_MANAGER 등)를 받았거나
 // 2) 실제로 활동·수요에 담당자로 지정되어 있거나(Activity.managerAccountId 등)

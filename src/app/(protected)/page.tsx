@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
-import { canAccessReviewInbox, hasAnyRole } from "@/lib/auth/roles";
+import { DECISION_ROLES, canAccessReviewInbox, hasAnyRole } from "@/lib/auth/roles";
 import { ASSIGNMENT_STATUS_BADGE_TONE, ASSIGNMENT_STATUS_LABELS } from "@/lib/assignment-labels";
 
 export const dynamic = "force-dynamic";
@@ -32,9 +32,10 @@ export default async function HomePage() {
   const subjectId = active.account.subjectId;
   const accountId = active.account.id;
 
-  const [isReviewer, isAdmin] = await Promise.all([
+  const [isReviewer, isAdmin, isDecisionManager] = await Promise.all([
     canAccessReviewInbox(accountId),
     hasAnyRole(accountId, ["SECRETARIAT", "SYSTEM_ADMIN"]),
+    hasAnyRole(accountId, DECISION_ROLES),
   ]);
 
   const [
@@ -47,6 +48,7 @@ export default async function HomePage() {
     pendingOwnNeeds,
     pendingInvitations,
     unreviewedNeeds,
+    pendingDecisionTasks,
   ] = await Promise.all([
     prisma.notification.count({ where: { accountId, status: { not: "READ" } } }),
     prisma.activityAssignment.findMany({
@@ -83,6 +85,9 @@ export default async function HomePage() {
       : Promise.resolve(0),
     isAdmin ? prisma.invitation.count({ where: { status: "PENDING" } }) : Promise.resolve(0),
     isAdmin ? prisma.need.count({ where: { status: "RECEIVED" } }) : Promise.resolve(0),
+    isDecisionManager
+      ? prisma.task.count({ where: { decisionId: { not: null }, status: { in: ["OPEN", "IN_PROGRESS"] } } })
+      : Promise.resolve(0),
   ]);
 
   return (
@@ -137,11 +142,12 @@ export default async function HomePage() {
         </>
       )}
 
-      {isAdmin && (pendingInvitations > 0 || unreviewedNeeds > 0) && (
+      {(isAdmin && (pendingInvitations > 0 || unreviewedNeeds > 0)) ||
+      (isDecisionManager && pendingDecisionTasks > 0) ? (
         <>
           <h2 style={{ fontSize: 16, marginTop: 20 }}>운영 현황</h2>
           <ul className="card-list">
-            {pendingInvitations > 0 && (
+            {isAdmin && pendingInvitations > 0 && (
               <li className="card">
                 응답 대기 중인 초대 {pendingInvitations}건{" "}
                 <Link href="/admin/invitations" style={{ fontWeight: 600 }}>
@@ -149,7 +155,7 @@ export default async function HomePage() {
                 </Link>
               </li>
             )}
-            {unreviewedNeeds > 0 && (
+            {isAdmin && unreviewedNeeds > 0 && (
               <li className="card">
                 아직 확인을 시작하지 않은 상담·수요 {unreviewedNeeds}건 (조합 전체){" "}
                 <Link href="/needs" style={{ fontWeight: 600 }}>
@@ -157,9 +163,17 @@ export default async function HomePage() {
                 </Link>
               </li>
             )}
+            {isDecisionManager && pendingDecisionTasks > 0 && (
+              <li className="card">
+                결정에 딸린 미완료 업무 {pendingDecisionTasks}건{" "}
+                <Link href="/decisions" style={{ fontWeight: 600 }}>
+                  회의·결정에서 확인 →
+                </Link>
+              </li>
+            )}
           </ul>
         </>
-      )}
+      ) : null}
 
       <h2 style={{ fontSize: 16, marginTop: 20 }}>참여 중인 활동 ({activeAssignments.length})</h2>
       {activeAssignments.length === 0 ? (
