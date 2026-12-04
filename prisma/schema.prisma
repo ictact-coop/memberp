@@ -318,6 +318,7 @@ model Subject {
   organizedActivities Activity[]           @relation("ActivityOrganizerSubject")
   relationshipsFrom   Relationship[]       @relation("RelationshipFromSubject")
   relationshipsTo     Relationship[]       @relation("RelationshipToSubject")
+  decisionsAsBody     Decision[]
 
   @@map("subjects")
 }
@@ -648,6 +649,7 @@ model Activity {
   contributions   Contribution[]
   classifications ActivityClassification[]
   tasks           Task[]
+  decisions       Decision[]
 
   @@map("activities")
 }
@@ -748,19 +750,21 @@ model Contribution {
 
 // v1.0 §4 "의사결정: 안건 → 회의·결정 → 담당 업무 → 이행 확인" / FR-14(R2)의
 // "업무" 조각. 참여 배치(ActivityAssignment, "누가 참여하는가")와 달리 그
-// 활동 안에서 처리해야 할 구체적인 할 일(담당자·기한·상태)을 추적한다.
-// 결정(Decision)은 아직 없어 activityId를 필수로 둔다 — 결정이 생기면 그때
-// decisionId를 추가하고 "활동 또는 결정 중 하나"식 제약을 다시 검토한다
-// (Contribution의 activity/need xor 체크와 같은 자리). 담당자는 다른
-// 책임자류 필드(Activity.managerAccountId 등)와 같은 원칙으로 Account를
-// Prisma 관계가 아니라 문자열로만 참조한다. 지금은 관리 권한을 그 활동의
-// 책임자(managerAccountId)로만 한정한다 — 담당자 본인이 스스로 상태를 바꾸는
-// 것은 범위 밖으로 남겨둔다("아직 없는 것" 참고).
+// 활동(또는 결정) 안에서 처리해야 할 구체적인 할 일(담당자·기한·상태)을
+// 추적한다. 활동 또는 결정 중 정확히 하나에 속한다 — Contribution의
+// activity/need xor 체크(20260916095244)와 같은 원칙으로 raw SQL CHECK
+// 제약을 둔다(아래 마이그레이션 참고). 담당자는 다른 책임자류 필드
+// (Activity.managerAccountId 등)와 같은 원칙으로 Account를 Prisma 관계가
+// 아니라 문자열로만 참조한다. 지금은 관리 권한을 활동이면 그 책임자
+// (managerAccountId)로, 결정이면 DECISION_ROLES 보유자로 한정한다 — 담당자
+// 본인이 스스로 상태를 바꾸는 것은 범위 밖으로 남겨둔다("아직 없는 것" 참고).
 model Task {
-  id         String   @id @default(uuid())
-  displayId  String   @unique
-  activityId String
-  activity   Activity @relation(fields: [activityId], references: [id])
+  id         String    @id @default(uuid())
+  displayId  String    @unique
+  activityId String?
+  activity   Activity? @relation(fields: [activityId], references: [id])
+  decisionId String?
+  decision   Decision? @relation(fields: [decisionId], references: [id])
 
   title       String
   description String?
@@ -777,7 +781,39 @@ model Task {
   updatedBy String?
 
   @@index([activityId, status])
+  @@index([decisionId, status])
   @@map("tasks")
+}
+
+// v1.0 §4 "의사결정: 안건 → 회의·결정 → 담당 업무 → 이행 확인" / FR-15(R2).
+// "이행 확인"은 따로 상태 필드를 두지 않고 연결된 Task들의 상태로 본다 —
+// 업무 자체가 이미 "이행 상태"를 갖고 있어 중복 추적을 피한다. 활동 맥락의
+// 회의·결정이면 activityId를 채우고, 조합 전체(이사회 등) 결정이면 비워둔다
+// (둘 다 선택 — 결정은 활동 하나에 묶이지 않는 경우가 더 흔하다).
+model Decision {
+  id        String @id @default(uuid())
+  displayId String @unique
+
+  agenda     String // 안건
+  resolution String // 결정문
+  basis      String? // 근거(선택)
+
+  decisionBodySubjectId String? // 결정 주체(이사회 등 기구) — Subject(ORG_UNIT 등) 참조
+  decisionBodySubject   Subject? @relation(fields: [decisionBodySubjectId], references: [id])
+  decidedAt             DateTime
+
+  activityId String?
+  activity   Activity? @relation(fields: [activityId], references: [id])
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  createdBy  String?
+  updatedBy  String?
+  archivedAt DateTime?
+
+  tasks Task[]
+
+  @@map("decisions")
 }
 
 // ─────────────────────────────────────────────────────────────
