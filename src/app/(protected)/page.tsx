@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
-import { DECISION_ROLES, RESOURCE_ROLES, canAccessReviewInbox, hasAnyRole } from "@/lib/auth/roles";
+import { DECISION_ROLES, FINANCE_ROLES, RESOURCE_ROLES, canAccessReviewInbox, hasAnyRole } from "@/lib/auth/roles";
 import { ASSIGNMENT_STATUS_BADGE_TONE, ASSIGNMENT_STATUS_LABELS } from "@/lib/assignment-labels";
 
 export const dynamic = "force-dynamic";
@@ -32,11 +32,12 @@ export default async function HomePage() {
   const subjectId = active.account.subjectId;
   const accountId = active.account.id;
 
-  const [isReviewer, isAdmin, isDecisionManager, isResourceManager] = await Promise.all([
+  const [isReviewer, isAdmin, isDecisionManager, isResourceManager, isFinance] = await Promise.all([
     canAccessReviewInbox(accountId),
     hasAnyRole(accountId, ["SECRETARIAT", "SYSTEM_ADMIN"]),
     hasAnyRole(accountId, DECISION_ROLES),
     hasAnyRole(accountId, RESOURCE_ROLES),
+    hasAnyRole(accountId, FINANCE_ROLES),
   ]);
 
   const [
@@ -51,6 +52,7 @@ export default async function HomePage() {
     unreviewedNeeds,
     pendingDecisionTasks,
     overdueResourceLoans,
+    pendingInvoiceApprovals,
   ] = await Promise.all([
     prisma.notification.count({ where: { accountId, status: { not: "READ" } } }),
     prisma.activityAssignment.findMany({
@@ -92,6 +94,9 @@ export default async function HomePage() {
       : Promise.resolve(0),
     isResourceManager
       ? prisma.resource.count({ where: { status: "LENT", expectedReturnDate: { lt: new Date() } } })
+      : Promise.resolve(0),
+    isFinance
+      ? prisma.invoice.count({ where: { approverAccountId: accountId, status: "PENDING_APPROVAL" } })
       : Promise.resolve(0),
   ]);
 
@@ -149,7 +154,8 @@ export default async function HomePage() {
 
       {(isAdmin && (pendingInvitations > 0 || unreviewedNeeds > 0)) ||
       (isDecisionManager && pendingDecisionTasks > 0) ||
-      (isResourceManager && overdueResourceLoans > 0) ? (
+      (isResourceManager && overdueResourceLoans > 0) ||
+      (isFinance && pendingInvoiceApprovals > 0) ? (
         <>
           <h2 style={{ fontSize: 16, marginTop: 20 }}>운영 현황</h2>
           <ul className="card-list">
@@ -182,6 +188,14 @@ export default async function HomePage() {
                 반납 예정일이 지난 대여 자원 {overdueResourceLoans}건{" "}
                 <Link href="/resources" style={{ fontWeight: 600 }}>
                   자원 목록에서 확인 →
+                </Link>
+              </li>
+            )}
+            {isFinance && pendingInvoiceApprovals > 0 && (
+              <li className="card">
+                내 승인을 기다리는 청구 {pendingInvoiceApprovals}건{" "}
+                <Link href="/contracts" style={{ fontWeight: 600 }}>
+                  계약·청구에서 확인 →
                 </Link>
               </li>
             )}
