@@ -65,6 +65,11 @@ export const DECISION_ROLES: PermissionRole[] = ["BOARD", "SECRETARIAT", "SYSTEM
 // 이력 조회 권한과도 맞아떨어진다.
 export const RESOURCE_ROLES: PermissionRole[] = ["SECRETARIAT", "SYSTEM_ADMIN"];
 
+// 계약·청구(FR-19) 조회·관리 — v1.0 §3 역할표가 "재무 담당자: 계약·청구·수납·
+// 지급 확인"이라고 못박은 영역이라, 다른 R2/R3 목록(활동·수요·결정 등)과
+// 달리 조회 자체도 이 역할로 제한한다(금전 정보라 전체 공개 대상이 아님).
+export const FINANCE_ROLES: PermissionRole[] = ["FINANCE", "SYSTEM_ADMIN"];
+
 // 담당자 확인함(/review)은 두 가지 방식 중 하나로 접근 자격을 얻는다:
 // 1) 역할 부여(ACTIVITY_MANAGER 등)를 받았거나
 // 2) 실제로 활동·수요에 담당자로 지정되어 있거나(Activity.managerAccountId 등)
