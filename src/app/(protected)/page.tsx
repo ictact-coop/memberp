@@ -53,6 +53,7 @@ export default async function HomePage() {
     pendingDecisionTasks,
     overdueResourceLoans,
     pendingInvoiceApprovals,
+    unreconciledTransactions,
   ] = await Promise.all([
     prisma.notification.count({ where: { accountId, status: { not: "READ" } } }),
     prisma.activityAssignment.findMany({
@@ -98,6 +99,7 @@ export default async function HomePage() {
     isFinance
       ? prisma.invoice.count({ where: { approverAccountId: accountId, status: "PENDING_APPROVAL" } })
       : Promise.resolve(0),
+    isFinance ? prisma.transaction.count({ where: { reconciledAt: null } }) : Promise.resolve(0),
   ]);
 
   return (
@@ -155,7 +157,7 @@ export default async function HomePage() {
       {(isAdmin && (pendingInvitations > 0 || unreviewedNeeds > 0)) ||
       (isDecisionManager && pendingDecisionTasks > 0) ||
       (isResourceManager && overdueResourceLoans > 0) ||
-      (isFinance && pendingInvoiceApprovals > 0) ? (
+      (isFinance && (pendingInvoiceApprovals > 0 || unreconciledTransactions > 0)) ? (
         <>
           <h2 style={{ fontSize: 16, marginTop: 20 }}>운영 현황</h2>
           <ul className="card-list">
@@ -196,6 +198,14 @@ export default async function HomePage() {
                 내 승인을 기다리는 청구 {pendingInvoiceApprovals}건{" "}
                 <Link href="/contracts" style={{ fontWeight: 600 }}>
                   계약·청구에서 확인 →
+                </Link>
+              </li>
+            )}
+            {isFinance && unreconciledTransactions > 0 && (
+              <li className="card">
+                대사되지 않은 거래 {unreconciledTransactions}건{" "}
+                <Link href="/transactions" style={{ fontWeight: 600 }}>
+                  거래 목록에서 확인 →
                 </Link>
               </li>
             )}

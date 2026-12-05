@@ -41,7 +41,10 @@ export default async function ContractDetailPage({
     include: {
       counterpartSubject: { select: { id: true, displayId: true, name: true } },
       activity: { select: { id: true, displayId: true, title: true } },
-      invoices: { orderBy: { createdAt: "desc" } },
+      invoices: {
+        include: { allocations: { where: { status: "ACTIVE" }, select: { amount: true } } },
+        orderBy: { createdAt: "desc" },
+      },
     },
   });
   if (!contract) {
@@ -151,6 +154,17 @@ export default async function ContractDetailPage({
                   {accountLabelById.get(invoice.preparedByAccountId) ?? "알 수 없음"} · 승인자:{" "}
                   {accountLabelById.get(invoice.approverAccountId) ?? "알 수 없음"}
                 </div>
+                {invoice.status === "CONFIRMED" &&
+                  (() => {
+                    const paidTotal = invoice.allocations.reduce((sum, a) => sum + Number(a.amount), 0);
+                    return (
+                      <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+                        수납 {paidTotal.toLocaleString("ko-KR")}원 / {Number(invoice.amount).toLocaleString("ko-KR")}
+                        원
+                        {paidTotal >= Number(invoice.amount) ? " (완납)" : ""}
+                      </div>
+                    );
+                  })()}
                 {invoice.rejectReason && (
                   <p style={{ fontSize: 12, color: "var(--color-text-muted)", margin: "4px 0 0" }}>
                     반려 사유: {invoice.rejectReason}
