@@ -70,6 +70,11 @@ export const RESOURCE_ROLES: PermissionRole[] = ["SECRETARIAT", "SYSTEM_ADMIN"];
 // 달리 조회 자체도 이 역할로 제한한다(금전 정보라 전체 공개 대상이 아님).
 export const FINANCE_ROLES: PermissionRole[] = ["FINANCE", "SYSTEM_ADMIN"];
 
+// 지표·성과(FR-18) 정의·측정값 등록 — 자원 관리와 같은 운영 전반 권한
+// (SECRETARIAT/SYSTEM_ADMIN)으로 둔다. 조회(목록·상세)는 금전 정보가
+// 아니라 활동·결정처럼 로그인한 누구나 볼 수 있게 열어 둔다.
+export const INDICATOR_ROLES: PermissionRole[] = ["SECRETARIAT", "SYSTEM_ADMIN"];
+
 // 담당자 확인함(/review)은 두 가지 방식 중 하나로 접근 자격을 얻는다:
 // 1) 역할 부여(ACTIVITY_MANAGER 등)를 받았거나
 // 2) 실제로 활동·수요에 담당자로 지정되어 있거나(Activity.managerAccountId 등)
