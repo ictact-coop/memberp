@@ -188,6 +188,17 @@ enum AllocationStatus {
   REVERSED
 }
 
+// v1.0 §9 "증거 수준은 외부 자료·객관 기록, 담당자 확인, 참여자 자기보고,
+// 추정으로 구분한다. 추정치는 확정 실적과 분리한다." — Contribution의
+// evidenceLevel(3단계, 기여 기록 전용)과는 별개 — 지표는 "추정"이 반드시
+// 구분돼야 하는 핵심 검수 기준(AT-11)이라 4단계가 꼭 필요하다.
+enum IndicatorEvidenceLevel {
+  EXTERNAL_RECORD
+  STAFF_CONFIRMED
+  SELF_REPORTED
+  ESTIMATED
+}
+
 // 유급/무급동의/혼합분리필요/미확인
 enum CompensationBasis {
   PAID
@@ -1002,6 +1013,59 @@ model Allocation {
   @@index([invoiceId, status])
   @@index([transactionId, status])
   @@map("allocations")
+}
+
+// v1.0 §7 "지표·측정: 정의, 산식, 기간, 값, 단위, 증거 수준" / FR-18(R2).
+// 정의(재사용되는 지표 종류 — 분류 관리의 Classification과 비슷한 역할이지만
+// 산식·단위처럼 필드가 더 필요해 별도 모델로 뒀다)와 측정값(어떤 정의의,
+// 특정 기간에 대한 실제 기록)을 분리한다. 자동 집계는 하지 않는다 — 조합이
+// 직접 계산해 수치를 기록하면 시스템은 그 기록을 "정의·산식·생성 시점과
+// 함께"(BR-14) 보존하는 역할만 한다.
+model IndicatorDefinition {
+  id      String  @id @default(uuid())
+  code    String  @unique
+  name    String
+  formula String // 산식·집계 기준 설명(자유 텍스트)
+  unit    String // 예: "명", "시간", "%", "건"
+  active  Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String?
+  updatedBy String?
+
+  measurements IndicatorMeasurement[]
+
+  @@map("indicator_definitions")
+}
+
+// 측정값은 등록 후 고치지 않는다(다른 "확정 실적류" 기록처럼 수정이
+// 필요하면 새 기록을 남기는 쪽을 택한다 — 여기서는 범위를 좁혀 아예
+// 수정 기능 자체를 만들지 않았다, "아직 없는 것" 참고). formulaSnapshot·
+// unitSnapshot은 등록 시점의 정의 내용을 그대로 복사해 둔 것 — 나중에
+// 정의(산식·단위)가 바뀌어도 이 측정값이 "그때 기준 무엇을 쟀는지"는
+// 바뀌지 않게 하기 위함이다(FR-18의 "버전 명시").
+model IndicatorMeasurement {
+  id           String              @id @default(uuid())
+  displayId    String              @unique
+  definitionId String
+  definition   IndicatorDefinition @relation(fields: [definitionId], references: [id])
+
+  periodStart   DateTime
+  periodEnd     DateTime
+  value         Decimal                @db.Decimal(14, 2)
+  evidenceLevel IndicatorEvidenceLevel @default(SELF_REPORTED)
+  scopeNote     String? // 집계 대상(예: "전체 조합원", "OO사업 참여자")
+  note          String?
+
+  formulaSnapshot String
+  unitSnapshot    String
+
+  createdAt DateTime @default(now())
+  createdBy String?
+
+  @@index([definitionId, periodStart])
+  @@map("indicator_measurements")
 }
 
 // ─────────────────────────────────────────────────────────────
