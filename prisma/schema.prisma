@@ -178,6 +178,16 @@ enum InvoiceStatus {
   CANCELLED
 }
 
+enum TransactionDirection {
+  INCOMING
+  OUTGOING
+}
+
+enum AllocationStatus {
+  ACTIVE
+  REVERSED
+}
+
 // 유급/무급동의/혼합분리필요/미확인
 enum CompensationBasis {
   PAID
@@ -926,8 +936,72 @@ model Invoice {
   createdBy String?
   updatedBy String?
 
+  allocations Allocation[]
+
   @@index([contractId, status])
   @@map("invoices")
+}
+
+// v1.0 §4 "비용·정산: 계약·예산 → 청구·지급 요청 → 입출금 연결 → 대사" /
+// FR-20(R3). "입출금"(실제 통장에 들어오거나 나간 돈)과 "배분"(그 돈을
+// 어느 청구에 얼마나 적용했는지)을 분리한다 — 거래 하나가 여러 청구에
+// 나눠 배분될 수도(다건 배분), 청구 하나가 여러 거래로 나눠 수납될
+// 수도(분할 수납) 있어서다(AT-12). 원천징수(세금 공제) 처리는 계약·청구
+// (FR-19)에서 미뤄 둔 바로 그 몫이지만, 이번에도 범위 밖으로 남긴다 —
+// 지금은 "받은/보낸 총액"만 기록하고, 세금 신고용 세분화는 외부
+// 회계(externalReference)·대사(reconciledAt)로 연결해 그쪽에서 다루게
+// 한다(공통 규칙: "초기 시스템에서 처리하지 않는 세부 회계는 외부 회계
+// 참조와 대사 상태로 관리한다").
+model Transaction {
+  id        String               @id @default(uuid())
+  displayId String               @unique
+  direction TransactionDirection
+  amount    Decimal              @db.Decimal(14, 2)
+
+  occurredAt        DateTime
+  method            String?
+  externalReference String?
+  reconciledAt      DateTime?
+  note              String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String?
+  updatedBy String?
+
+  allocations Allocation[]
+
+  @@map("transactions")
+}
+
+// 배분(Allocation) — Transaction과 Invoice를 잇는 다대다 연결에 금액을
+// 실어둔 것. "취소·환급"(BR-12 "오류 정정·취소·환급은 원거래와 연결된
+// 이력을 남김")은 행을 지우지 않고 status를 REVERSED로 바꾸는 것으로
+// 표현한다(Resource의 폐기·Task의 취소와 같은 원칙) — 거래·청구 양쪽의
+// "남은 잔액"은 ACTIVE 배분만 합산해 그때그때 계산하는 파생값이라
+// (Contract의 "잔액"과 같은 원칙), 취소해도 재계산을 위한 별도 보정
+// 작업이 필요 없다. "초과 배분 방지"(BR-11)는 등록 시점에 두 한도
+// (청구 금액, 거래 금액) 모두를 애플리케이션에서 확인한다.
+model Allocation {
+  id            String           @id @default(uuid())
+  transactionId String
+  transaction   Transaction      @relation(fields: [transactionId], references: [id])
+  invoiceId     String
+  invoice       Invoice          @relation(fields: [invoiceId], references: [id])
+  amount        Decimal          @db.Decimal(14, 2)
+  status        AllocationStatus @default(ACTIVE)
+
+  reversedAt     DateTime?
+  reversalReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String?
+  updatedBy String?
+
+  @@index([invoiceId, status])
+  @@index([transactionId, status])
+  @@map("allocations")
 }
 
 // ─────────────────────────────────────────────────────────────
