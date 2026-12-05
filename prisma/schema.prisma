@@ -158,6 +158,13 @@ enum TaskStatus {
   CANCELLED
 }
 
+enum ResourceStatus {
+  AVAILABLE
+  LENT
+  IN_REPAIR
+  DISPOSED
+}
+
 // 유급/무급동의/혼합분리필요/미확인
 enum CompensationBasis {
   PAID
@@ -319,6 +326,7 @@ model Subject {
   relationshipsFrom   Relationship[]       @relation("RelationshipFromSubject")
   relationshipsTo     Relationship[]       @relation("RelationshipToSubject")
   decisionsAsBody     Decision[]
+  heldResources       Resource[]
 
   @@map("subjects")
 }
@@ -814,6 +822,36 @@ model Decision {
   tasks Task[]
 
   @@map("decisions")
+}
+
+// v1.0 §7 "자원·변동: 물품·자원, 상태, 대여·반납·수리·폐기" / FR-21(R3).
+// "이력 추적"은 Task·Need·Activity 상태 전이와 같은 원칙으로 별도 이력
+// 테이블을 두지 않는다 — 전이마다 AuditLog를 남기고, 전체 이력은 기존
+// 감사기록 조회 화면(`/admin/audit-log?entityType=Resource&entityId=...`)
+// 에서 본다. 현재 보유자는 다른 Subject 참조 필드(ActivityAssignment.subjectId
+// 등)와 같은 원칙으로 진짜 Prisma 관계다 — "책임자류" Account 필드(문자열
+// 전용)와는 다른 대상이라 그 예외가 적용되지 않는다.
+model Resource {
+  id        String         @id @default(uuid())
+  displayId String         @unique
+  name      String
+  description String?
+  status    ResourceStatus @default(AVAILABLE)
+
+  currentHolderSubjectId String?
+  currentHolder          Subject?  @relation(fields: [currentHolderSubjectId], references: [id])
+  expectedReturnDate     DateTime?
+
+  acquiredAt    DateTime?
+  disposedAt    DateTime?
+  disposeReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String?
+  updatedBy String?
+
+  @@map("resources")
 }
 
 // ─────────────────────────────────────────────────────────────

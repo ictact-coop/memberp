@@ -59,6 +59,12 @@ export const ACTIVITY_OPERATIONS_ROLES: PermissionRole[] = [
 // 주체(이사회 등)·운영 전반을 다루는 역할의 몫으로 본다.
 export const DECISION_ROLES: PermissionRole[] = ["BOARD", "SECRETARIAT", "SYSTEM_ADMIN"];
 
+// 자원 관리(FR-21) 등록·대여·반납·수리·폐기 처리 — 기구·분류 관리와 같은
+// 운영 전반 권한(SECRETARIAT/SYSTEM_ADMIN)으로 둔다. 이 역할 보유자는
+// /admin/audit-log(entityType=Resource)로 전체 이력도 볼 수 있어 그대로
+// 이력 조회 권한과도 맞아떨어진다.
+export const RESOURCE_ROLES: PermissionRole[] = ["SECRETARIAT", "SYSTEM_ADMIN"];
+
 // 담당자 확인함(/review)은 두 가지 방식 중 하나로 접근 자격을 얻는다:
 // 1) 역할 부여(ACTIVITY_MANAGER 등)를 받았거나
 // 2) 실제로 활동·수요에 담당자로 지정되어 있거나(Activity.managerAccountId 등)
