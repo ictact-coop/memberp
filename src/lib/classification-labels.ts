@@ -9,6 +9,7 @@ export const CLASSIFICATION_DOMAINS = [
   "EXPERTISE",
   "ACTIVITY_SERVICE",
   "RELATIONSHIP_TYPE",
+  "DELIVERABLE_TYPE",
 ] as const;
 export type ClassificationDomain = (typeof CLASSIFICATION_DOMAINS)[number];
 
@@ -17,6 +18,7 @@ export const CLASSIFICATION_DOMAIN_LABELS: Record<ClassificationDomain, string> 
   EXPERTISE: "전문영역·관심",
   ACTIVITY_SERVICE: "활동 서비스 분류",
   RELATIONSHIP_TYPE: "관계 유형",
+  DELIVERABLE_TYPE: "결과물 유형",
 };
 
 export function isClassificationDomain(value: string): value is ClassificationDomain {
