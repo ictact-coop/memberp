@@ -293,6 +293,7 @@ model Classification {
 
   activityLinks ActivityClassification[]
   relationships Relationship[]
+  deliverables  Deliverable[]
 
   @@unique([domain, code])
   @@map("classifications")
@@ -362,6 +363,7 @@ model Subject {
   decisionsAsBody        Decision[]
   heldResources          Resource[]
   contractsAsCounterpart Contract[]
+  authoredDeliverables   Deliverable[]
 
   @@map("subjects")
 }
@@ -687,13 +689,15 @@ model Activity {
 
   supersededByActivityId String? @unique
 
-  needLinks       NeedActivityLink[]
-  assignments     ActivityAssignment[]
-  contributions   Contribution[]
-  classifications ActivityClassification[]
-  tasks           Task[]
-  decisions       Decision[]
-  contracts       Contract[]
+  needLinks         NeedActivityLink[]
+  assignments       ActivityAssignment[]
+  contributions     Contribution[]
+  classifications   ActivityClassification[]
+  tasks             Task[]
+  decisions         Decision[]
+  contracts         Contract[]
+  deliverables      Deliverable[]
+  deliverableReuses DeliverableReuse[]
 
   @@map("activities")
 }
@@ -1066,6 +1070,70 @@ model IndicatorMeasurement {
 
   @@index([definitionId, periodStart])
   @@map("indicator_measurements")
+}
+
+// v1.0 §7 "결과물: 제목, 유형, 버전, 작성자, 사용권·공개범위" / FR-17(R2).
+// v1.0 §4 "지식 축적: 결과물 등록 → 검토 → 공개범위 결정 → 재사용" 그대로
+// 모델링한다 — visibility 기본값이 다른 모델(TEAM)과 달리 PENDING_REVIEW인
+// 것도 그래서다("등록"과 "공개범위 결정"이 분리된 단계라는 걸 스키마가
+// 그대로 드러낸다). 유형은 관계 유형(RELATIONSHIP_TYPE)과 같은 원칙으로
+// Classification을 재사용한다(도메인별로 새 enum을 만들지 않고 조합이
+// 직접 늘리고 병합할 수 있게).
+model Deliverable {
+  id        String @id @default(uuid())
+  displayId String @unique
+
+  title                String
+  typeClassificationId String
+  typeClassification   Classification @relation(fields: [typeClassificationId], references: [id])
+
+  authorSubjectId String
+  authorSubject   Subject @relation(fields: [authorSubjectId], references: [id])
+
+  activityId String?
+  activity   Activity? @relation(fields: [activityId], references: [id])
+
+  version     String // 자유 텍스트 버전 표기(v1, 1.0, 2026-01 등)
+  description String?
+  licenseNote String? // 사용권 설명(선택)
+  visibility  Visibility @default(PENDING_REVIEW)
+
+  // 새 버전은 새 행으로 등록한다(Activity/Contribution의 정정 이력과
+  // 같은 원칙) — 다만 그 둘과 달리 "이전 버전은 수정 불가" 같은 잠금은
+  // 두지 않는다. 결과물은 여러 버전이 동시에 참고될 수 있어서다.
+  previousVersionId String?
+  previousVersion   Deliverable?  @relation("DeliverableVersion", fields: [previousVersionId], references: [id])
+  nextVersions      Deliverable[] @relation("DeliverableVersion")
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  createdBy  String?
+  updatedBy  String?
+  archivedAt DateTime?
+
+  reuses DeliverableReuse[]
+
+  @@map("deliverables")
+}
+
+// 재사용 사례 — 그 결과물이 원 활동(activityId) 외에 다른 활동에서도
+// 쓰였다는 기록(FR-17 "재사용 활동 연결"). 같은 결과물·활동 조합은
+// 한 번만 기록한다(두 번째 재사용은 의미가 없다 — 이미 쓰고 있다는 뜻).
+model DeliverableReuse {
+  id            String      @id @default(uuid())
+  deliverableId String
+  deliverable   Deliverable @relation(fields: [deliverableId], references: [id])
+  activityId    String
+  activity      Activity    @relation(fields: [activityId], references: [id])
+
+  reusedAt DateTime @default(now())
+  note     String?
+
+  createdAt DateTime @default(now())
+  createdBy String?
+
+  @@unique([deliverableId, activityId])
+  @@map("deliverable_reuses")
 }
 
 // ─────────────────────────────────────────────────────────────
