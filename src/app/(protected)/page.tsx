@@ -116,6 +116,12 @@ export default async function HomePage() {
         </p>
       )}
 
+      <p style={{ fontSize: 13 }}>
+        <Link href="/social-assets" style={{ fontWeight: 600 }}>
+          사회적 자산 현황 보기 →
+        </Link>
+      </p>
+
       <p>
         <Link href="/my/contributions/new" className="btn-link">
           오늘 기록하기
