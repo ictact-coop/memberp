@@ -16,6 +16,7 @@ import {
 import { ATTACHMENT_MAX_SIZE_BYTES } from "@/lib/attachment-storage";
 import { TASK_STATUS_BADGE_TONE, TASK_STATUS_LABELS } from "@/lib/task-labels";
 import { TASK_TRANSITION_LABELS, availableTaskTransitions } from "@/lib/task-status";
+import { EVALUATION_TIMING_LABELS } from "@/lib/education-labels";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   attachment_type: "이미지(JPEG/PNG/WEBP/GIF) 또는 PDF만 첨부할 수 있습니다.",
   invalid_task: "업무 제목을 입력하세요.",
   invalid_assignee: "선택한 담당자 계정을 확인할 수 없습니다.",
+  invalid_participant: "참여자를 등록된 사람 또는 직접 입력 중 하나로만 입력하세요.",
+  invalid_attendance: "출석 일시를 입력하세요.",
+  duplicate_attendance: "이미 등록된 참여자의 출석입니다(과정 내 중복).",
+  invalid_evaluation: "평가 시점(사전/사후)을 선택하세요.",
+  invalid_score: "점수를 숫자로 입력하세요.",
+  duplicate_evaluation: "이미 같은 시점(사전/사후)으로 응답한 참여자입니다.",
 };
 
 // 활동 상세 — FR-04, FR-05(참여 신청·배치)
@@ -65,6 +72,8 @@ export default async function ActivityDetailPage({
       revisions: { select: { id: true, displayId: true, title: true } },
       classifications: { include: { classification: true } },
       tasks: { orderBy: { createdAt: "desc" } },
+      attendances: { include: { participantSubject: { select: { name: true } } }, orderBy: { attendedAt: "desc" } },
+      evaluations: { include: { participantSubject: { select: { name: true } } }, orderBy: { submittedAt: "desc" } },
     },
   });
 
@@ -145,6 +154,17 @@ export default async function ActivityDetailPage({
         })
       : [];
   const assigneeLabelById = new Map(assigneeAccounts.map((a) => [a.id, a.email ?? a.phone ?? a.id]));
+
+  // 출석·평가 참여자 선택형 — 등록된 사람(Subject)이거나, 없으면 과정 내
+  // 식별자를 직접 입력한다(Attendance/Evaluation 모델 주석 참고).
+  const participantSubjects = isManager
+    ? await prisma.subject.findMany({
+        where: { archivedAt: null },
+        orderBy: { name: "asc" },
+        take: 300,
+        select: { id: true, displayId: true, name: true },
+      })
+    : [];
 
   return (
     <section>
@@ -407,6 +427,189 @@ export default async function ActivityDetailPage({
 
               <button type="submit" style={{ padding: "10px 16px", fontSize: 16 }}>
                 업무 등록
+              </button>
+            </form>
+          )}
+        </>
+      )}
+
+      {isManager && (
+        <>
+          <h2 style={{ fontSize: 16, marginTop: 24 }}>출석 ({activity.attendances.length})</h2>
+          {activity.attendances.length === 0 ? (
+            <p style={{ color: "var(--color-text-muted)" }}>등록된 출석이 없습니다.</p>
+          ) : (
+            <ul className="card-list">
+              {activity.attendances.map((attendance) => (
+                <li key={attendance.id} className="card">
+                  <div style={{ fontWeight: 600 }}>
+                    {attendance.participantSubject?.name ?? attendance.courseIdentifier}
+                  </div>
+                  <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+                    {attendance.attendedAt.toISOString().slice(0, 10)}
+                    {attendance.note && ` · ${attendance.note}`}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!isLocked && (
+            <form
+              method="POST"
+              action={`/api/activities/${activity.id}/attendances/create`}
+              className="card"
+            >
+              <label htmlFor="attendance-participantSubjectId" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                등록된 참여자(선택)
+              </label>
+              <select
+                id="attendance-participantSubjectId"
+                name="participantSubjectId"
+                style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
+              >
+                <option value="">선택 안 함</option>
+                {participantSubjects.map((subject) => (
+                  <option key={subject.id} value={subject.id}>
+                    {subject.displayId} · {subject.name}
+                  </option>
+                ))}
+              </select>
+
+              <label htmlFor="attendance-courseIdentifier" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                또는 과정 내 식별자(선택 — 등록 안 된 참여자, 예: 이름+연락처)
+              </label>
+              <input
+                id="attendance-courseIdentifier"
+                name="courseIdentifier"
+                placeholder="예: 홍길동 010-1234-5678"
+                style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
+              />
+              <p style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: -8, marginBottom: 12 }}>
+                위 둘 중 하나만 입력하세요.
+              </p>
+
+              <label htmlFor="attendedAt" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                출석일
+              </label>
+              <input
+                id="attendedAt"
+                name="attendedAt"
+                type="date"
+                required
+                style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
+              />
+
+              <label htmlFor="attendance-note" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                메모(선택)
+              </label>
+              <input
+                id="attendance-note"
+                name="note"
+                style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 16 }}
+              />
+
+              <button type="submit" style={{ padding: "10px 16px", fontSize: 16 }}>
+                출석 등록
+              </button>
+            </form>
+          )}
+
+          <h2 style={{ fontSize: 16, marginTop: 24 }}>평가 ({activity.evaluations.length})</h2>
+          {activity.evaluations.length === 0 ? (
+            <p style={{ color: "var(--color-text-muted)" }}>등록된 평가가 없습니다.</p>
+          ) : (
+            <ul className="card-list">
+              {activity.evaluations.map((evaluation) => (
+                <li key={evaluation.id} className="card">
+                  <div style={{ fontWeight: 600 }}>
+                    {evaluation.participantSubject?.name ?? evaluation.courseIdentifier}{" "}
+                    <span className="badge badge-gray">{EVALUATION_TIMING_LABELS[evaluation.timing]}</span>
+                  </div>
+                  <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+                    {evaluation.submittedAt.toISOString().slice(0, 10)}
+                    {evaluation.score !== null && ` · 점수: ${Number(evaluation.score)}`}
+                  </div>
+                  {evaluation.responseText && (
+                    <p style={{ fontSize: 13, margin: "4px 0 0" }}>{evaluation.responseText}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!isLocked && (
+            <form
+              method="POST"
+              action={`/api/activities/${activity.id}/evaluations/create`}
+              className="card"
+            >
+              <label htmlFor="evaluation-participantSubjectId" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                등록된 참여자(선택)
+              </label>
+              <select
+                id="evaluation-participantSubjectId"
+                name="participantSubjectId"
+                style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
+              >
+                <option value="">선택 안 함</option>
+                {participantSubjects.map((subject) => (
+                  <option key={subject.id} value={subject.id}>
+                    {subject.displayId} · {subject.name}
+                  </option>
+                ))}
+              </select>
+
+              <label htmlFor="evaluation-courseIdentifier" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                또는 과정 내 식별자(선택)
+              </label>
+              <input
+                id="evaluation-courseIdentifier"
+                name="courseIdentifier"
+                placeholder="예: 홍길동 010-1234-5678"
+                style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
+              />
+              <p style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: -8, marginBottom: 12 }}>
+                위 둘 중 하나만 입력하세요.
+              </p>
+
+              <label htmlFor="timing" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                시점
+              </label>
+              <select
+                id="timing"
+                name="timing"
+                required
+                style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
+              >
+                {Object.entries(EVALUATION_TIMING_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+
+              <label htmlFor="score" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                점수(선택)
+              </label>
+              <input
+                id="score"
+                name="score"
+                type="number"
+                step="0.01"
+                style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
+              />
+
+              <label htmlFor="responseText" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                응답 내용(선택)
+              </label>
+              <textarea
+                id="responseText"
+                name="responseText"
+                rows={2}
+                style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 16 }}
+              />
+
+              <button type="submit" style={{ padding: "10px 16px", fontSize: 16 }}>
+                평가 등록
               </button>
             </form>
           )}
