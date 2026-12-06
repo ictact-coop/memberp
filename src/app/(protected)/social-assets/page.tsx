@@ -17,7 +17,8 @@ function defaultPeriod(): { from: Date; to: Date } {
   return { from, to };
 }
 
-// 사회적 자산 현황 — FR-23(R4) 1단계: 자원활동·전문역량·공동자원.
+// 사회적 자산 현황 — FR-23(R4) 1~2단계: 자원활동·전문역량·공동자원·
+// 협력관계·지식콘텐츠.
 // v1.0 §9 "사회적 회계는 활동 기록을 집계하는 체계이고, 사회적 자산은 그
 // 활동을 통해 형성되어 이후에도 활용할 수 있는 역량·관계·지식·자원을
 // 관리하는 체계다"를 그대로 화면으로 옮긴다 — 영역마다 "활동 실적"(이
@@ -105,6 +106,57 @@ export default async function SocialAssetsPage({
     prisma.resource.groupBy({ by: ["status"], _count: { _all: true } }),
   ]);
   const resourceStatusCounts = new Map(resourcesByStatus.map((r) => [r.status, r._count._all]));
+
+  // 협력관계 — 실적: 보고기간 내 새로 맺어진 관계 중 상대가 단체(ORGANIZATION·
+  // ORG_UNIT·TEAM, PERSON 제외)인 것의 중복 제거 수(v1.0 §9 "협력단체 수:
+  // 실제 공동 활동이 확인된 단체의 중복 제거 수"). Relationship은 방향이
+  // 있어(fromSubject→toSubject) 양쪽 다 확인해야 어느 쪽에 단체가 왔는지
+  // 놓치지 않는다.
+  const relationshipsInPeriod = await prisma.relationship.findMany({
+    where: { startDate: { gte: from, lte: to } },
+    select: {
+      fromSubject: { select: { id: true, type: true } },
+      toSubject: { select: { id: true, type: true } },
+    },
+  });
+  const orgPartnersInPeriod = new Set<string>();
+  for (const r of relationshipsInPeriod) {
+    if (r.fromSubject.type !== "PERSON") orgPartnersInPeriod.add(r.fromSubject.id);
+    if (r.toSubject.type !== "PERSON") orgPartnersInPeriod.add(r.toSubject.id);
+  }
+
+  // 협력관계 — 자산: "지속 중인 협력 관계"(v1.0 §9) = 지금 종료되지 않은
+  // 관계에 등장하는 단체, 관계 유형별로도 함께 센다.
+  const now = new Date();
+  const activeRelationships = await prisma.relationship.findMany({
+    where: { OR: [{ endDate: null }, { endDate: { gte: now } }] },
+    select: {
+      fromSubject: { select: { id: true, type: true } },
+      toSubject: { select: { id: true, type: true } },
+      classification: { select: { label: true } },
+    },
+  });
+  const activeOrgPartners = new Set<string>();
+  const activeOrgPartnersByType = new Map<string, Set<string>>();
+  for (const r of activeRelationships) {
+    for (const side of [r.fromSubject, r.toSubject]) {
+      if (side.type === "PERSON") continue;
+      activeOrgPartners.add(side.id);
+      const set = activeOrgPartnersByType.get(r.classification.label) ?? new Set<string>();
+      set.add(side.id);
+      activeOrgPartnersByType.set(r.classification.label, set);
+    }
+  }
+
+  // 지식·콘텐츠 — 실적: 보고기간 내 신규 결과물 등록 건수 + 재사용 사례
+  // 등록 건수(v1.0 §9 "지식 재사용: 기존 결과물을 다른 활동에서 사용한
+  // 사례"). 자산: "재사용 가능한 결과물"(공개범위가 결정된, 즉 검토
+  // 대기가 아닌 것) 수.
+  const [newDeliverablesInPeriod, reusesInPeriod, reusableDeliverables] = await Promise.all([
+    prisma.deliverable.count({ where: { createdAt: { gte: from, lte: to }, archivedAt: null } }),
+    prisma.deliverableReuse.count({ where: { reusedAt: { gte: from, lte: to } } }),
+    prisma.deliverable.count({ where: { archivedAt: null, visibility: { not: "PENDING_REVIEW" } } }),
+  ]);
 
   return (
     <section>
@@ -202,6 +254,45 @@ export default async function SocialAssetsPage({
         <p style={{ marginTop: 12 }}>
           <Link href="/resources" style={{ fontSize: 13, fontWeight: 600 }}>
             자원 목록에서 상세 확인 →
+          </Link>
+        </p>
+      </div>
+
+      <h2 style={{ fontSize: 16, marginTop: 24 }}>협력관계</h2>
+      <div className="card">
+        <p style={{ fontWeight: 600, margin: "0 0 4px" }}>활동 실적 (보고기간)</p>
+        <p style={{ margin: 0 }}>
+          공동 활동이 확인된 단체 {orgPartnersInPeriod.size.toLocaleString("ko-KR")}곳
+        </p>
+        <p style={{ fontWeight: 600, margin: "12px 0 4px" }}>축적된 자산 (지금, 관계 유형별)</p>
+        {activeOrgPartnersByType.size === 0 ? (
+          <p style={{ color: "var(--color-text-muted)", margin: 0 }}>지속 중인 협력 관계가 없습니다.</p>
+        ) : (
+          <ul style={{ margin: 0, paddingLeft: 20 }}>
+            {Array.from(activeOrgPartnersByType.entries()).map(([typeLabel, orgIds]) => (
+              <li key={typeLabel}>
+                {typeLabel}: {orgIds.size}곳
+              </li>
+            ))}
+          </ul>
+        )}
+        <p style={{ fontSize: 13, color: "var(--color-text-muted)", marginTop: 8, marginBottom: 0 }}>
+          지속 중인 협력 관계 전체: {activeOrgPartners.size.toLocaleString("ko-KR")}곳
+        </p>
+      </div>
+
+      <h2 style={{ fontSize: 16, marginTop: 24 }}>지식·콘텐츠</h2>
+      <div className="card">
+        <p style={{ fontWeight: 600, margin: "0 0 4px" }}>활동 실적 (보고기간)</p>
+        <p style={{ margin: 0 }}>
+          신규 결과물 {newDeliverablesInPeriod.toLocaleString("ko-KR")}건 · 재사용 사례{" "}
+          {reusesInPeriod.toLocaleString("ko-KR")}건
+        </p>
+        <p style={{ fontWeight: 600, margin: "12px 0 4px" }}>축적된 자산 (지금)</p>
+        <p style={{ margin: 0 }}>재사용 가능한 결과물 {reusableDeliverables.toLocaleString("ko-KR")}건</p>
+        <p style={{ marginTop: 12 }}>
+          <Link href="/deliverables" style={{ fontSize: 13, fontWeight: 600 }}>
+            결과물 목록에서 상세 확인 →
           </Link>
         </p>
       </div>
