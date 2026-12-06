@@ -364,6 +364,8 @@ model Subject {
   heldResources          Resource[]
   contractsAsCounterpart Contract[]
   authoredDeliverables   Deliverable[]
+  attendances            Attendance[]
+  evaluations            Evaluation[]
 
   @@map("subjects")
 }
@@ -698,6 +700,8 @@ model Activity {
   contracts         Contract[]
   deliverables      Deliverable[]
   deliverableReuses DeliverableReuse[]
+  attendances       Attendance[]
+  evaluations       Evaluation[]
 
   @@map("activities")
 }
@@ -1134,6 +1138,69 @@ model DeliverableReuse {
 
   @@unique([deliverableId, activityId])
   @@map("deliverable_reuses")
+}
+
+// v1.0 §1 통합 규칙 "활동 구조: 사업·교육·컨설팅·조합활동은 공통 활동에
+// 연결하고 유형별 상세정보 추가" — 교육은 새 최상위 엔티티가 아니라
+// Activity(서비스 분류 "교육" 태그)에 딸린 유형별 상세정보다. "신청"은
+// 이미 있는 ActivityAssignment를 그대로 쓰고(§4 "신청 → 참여"), 여기서는
+// "출석·평가"(§4 "출석 → 평가 → 후속활용 확인")만 새로 추가한다.
+//
+// "참여자 또는 과정 내 식별자"(v1.0 §7): Subject가 있는 사람은
+// participantSubjectId로, 계정·주체 등록 없이 참여한 사람은
+// courseIdentifier(이름+연락처 등 자유 입력)로 구분한다 — 정확히 하나만
+// 채워야 한다(raw SQL xor 체크, Contribution의 activity/need xor와 같은
+// 원칙). "과정 내 중복 방지"(FR-16 핵심 검수)는 이 두 축 각각에 대한
+// 부분 유일 인덱스로 구현한다(아래 마이그레이션 참고) — Postgres 유일
+// 인덱스는 NULL을 서로 다르다고 보므로 일반 @@unique로는 안 되고
+// WHERE 절이 있는 부분 인덱스가 필요하다.
+model Attendance {
+  id         String   @id @default(uuid())
+  activityId String
+  activity   Activity @relation(fields: [activityId], references: [id])
+
+  participantSubjectId String?
+  participantSubject   Subject? @relation(fields: [participantSubjectId], references: [id])
+  courseIdentifier     String?
+
+  attendedAt DateTime
+  note       String?
+
+  createdAt DateTime @default(now())
+  createdBy String?
+
+  @@map("attendances")
+}
+
+enum EvaluationTiming {
+  PRE
+  POST
+}
+
+// v1.0 §9 초기 지표 "학습 변화: 사전·사후 모두 응답한 사람의 변화와
+// 응답률" — 같은 참여자의 PRE·POST 응답을 짝지어 비교할 수 있도록 참여자
+// 식별 축(Attendance와 같은 원칙)과 timing을 함께 둔다. BR-09·AT-10
+// "교육 출석을 자원활동 시간으로 자동 전환하지 않음"은 코드를 안 짜는
+// 것으로 지킨다 — Attendance/Evaluation 어디에도 Contribution을 자동
+// 생성하는 로직이 없다.
+model Evaluation {
+  id         String   @id @default(uuid())
+  activityId String
+  activity   Activity @relation(fields: [activityId], references: [id])
+
+  participantSubjectId String?
+  participantSubject   Subject? @relation(fields: [participantSubjectId], references: [id])
+  courseIdentifier     String?
+
+  timing       EvaluationTiming
+  score        Decimal?         @db.Decimal(5, 2)
+  responseText String?
+  submittedAt  DateTime         @default(now())
+
+  createdAt DateTime @default(now())
+  createdBy String?
+
+  @@map("evaluations")
 }
 
 // ─────────────────────────────────────────────────────────────
