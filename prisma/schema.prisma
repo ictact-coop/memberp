@@ -1072,12 +1072,14 @@ enum AutoIndicatorMetric {
   CONTRIBUTION_CONCENTRATION_RATE // 운영 집중도(%, 최근 12개월 상위 3인 기여시간 비중 — 기간 무관, 항상 최근 12개월)
 }
 
-// 측정값은 등록 후 고치지 않는다(다른 "확정 실적류" 기록처럼 수정이
-// 필요하면 새 기록을 남기는 쪽을 택한다 — 여기서는 범위를 좁혀 아예
-// 수정 기능 자체를 만들지 않았다, "아직 없는 것" 참고). formulaSnapshot·
-// unitSnapshot은 등록 시점의 정의 내용을 그대로 복사해 둔 것 — 나중에
-// 정의(산식·단위)가 바뀌어도 이 측정값이 "그때 기준 무엇을 쟀는지"는
-// 바뀌지 않게 하기 위함이다(FR-18의 "버전 명시").
+// 측정값 정정(측정값 수정·정정 라운드): 직접 고치지 않고 Activity의
+// 정정 이력(revisionOfId/supersededByActivityId)과 같은 패턴으로 새 행을
+// 만든다 — 기여와 달리 별도 확인 절차 없이 만드는 즉시 새 행이 현재
+// 기록이 된다(INDICATOR_ROLES 보유자 본인이 정정하는 것이라 남이
+// 확인해줄 대상이 없다는 점도 Activity와 같다). formulaSnapshot·
+// unitSnapshot은 등록(정정) 시점의 정의 내용을 그대로 복사해 둔 것 —
+// 나중에 정의(산식·단위)가 바뀌어도 이 측정값이 "그때 기준 무엇을
+// 쟀는지"는 바뀌지 않게 하기 위함이다(FR-18의 "버전 명시").
 model IndicatorMeasurement {
   id           String              @id @default(uuid())
   displayId    String              @unique
@@ -1093,6 +1095,12 @@ model IndicatorMeasurement {
 
   formulaSnapshot String
   unitSnapshot    String
+
+  revisionOfId String?
+  revisionOf   IndicatorMeasurement?  @relation("IndicatorMeasurementRevision", fields: [revisionOfId], references: [id])
+  revisions    IndicatorMeasurement[] @relation("IndicatorMeasurementRevision")
+
+  supersededById String? @unique
 
   createdAt DateTime @default(now())
   createdBy String?

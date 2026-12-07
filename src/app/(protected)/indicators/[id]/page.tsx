@@ -13,6 +13,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_period: "종료일은 시작일보다 빠를 수 없습니다.",
   invalid_value: "값을 숫자로 입력하세요.",
   auto_metric_unavailable: "지금은 이 자동 지표를 계산할 수 없습니다(집계 대상이 없어 분모가 0입니다).",
+  already_revised: "이미 정정된 측정값입니다. 최신 측정값을 정정하세요.",
 };
 
 // 지표 상세 — FR-18. 정의(산식·단위)와 그 정의에 쌓인 측정값 전체를 보여준다.
@@ -29,13 +30,22 @@ export default async function IndicatorDetailPage({
 
   const definition = await prisma.indicatorDefinition.findUnique({
     where: { id },
-    include: { measurements: { orderBy: { periodStart: "desc" } } },
+    include: {
+      measurements: {
+        orderBy: { periodStart: "desc" },
+        include: { revisionOf: { select: { displayId: true } } },
+      },
+    },
   });
   if (!definition) {
     notFound();
   }
 
   const canManage = await hasAnyRole(active.account.id, INDICATOR_ROLES);
+  // supersededById는 Activity와 같은 원칙으로 평범한 문자열 컬럼이다(진짜
+  // Prisma 관계가 아니다) — "무엇으로 대체됐는지" 표시용 displayId는 같은
+  // 정의 안에 이미 불러온 목록에서 바로 찾는다, 추가 쿼리 없이.
+  const measurementDisplayIdById = new Map(definition.measurements.map((m) => [m.id, m.displayId]));
 
   return (
     <section>
@@ -68,7 +78,7 @@ export default async function IndicatorDetailPage({
       ) : (
         <ul className="card-list">
           {definition.measurements.map((m) => (
-            <li key={m.id} className="card">
+            <li key={m.id} id={m.id} className="card">
               <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                 {m.displayId} · {m.periodStart.toISOString().slice(0, 10)} ~ {m.periodEnd.toISOString().slice(0, 10)}
               </div>
@@ -77,11 +87,32 @@ export default async function IndicatorDetailPage({
                 <span className={`badge ${INDICATOR_EVIDENCE_LEVEL_BADGE_TONE[m.evidenceLevel]}`}>
                   {INDICATOR_EVIDENCE_LEVEL_LABELS[m.evidenceLevel]}
                 </span>
+                {m.supersededById && <span className="badge badge-gray" style={{ marginLeft: 6 }}>정정됨</span>}
               </div>
+              {m.revisionOf && (
+                <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                  정정 이력: {m.revisionOf.displayId}를 대체
+                </div>
+              )}
+              {m.supersededById && (
+                <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                  → {measurementDisplayIdById.get(m.supersededById) ?? "알 수 없음"}(으)로 대체됨
+                </div>
+              )}
               {m.scopeNote && (
                 <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>집계 대상: {m.scopeNote}</div>
               )}
               {m.note && <p style={{ fontSize: 13, margin: "4px 0 0" }}>{m.note}</p>}
+              {canManage && !m.supersededById && (
+                <p style={{ marginTop: 8, marginBottom: 0 }}>
+                  <Link
+                    href={`/indicators/measurements/${m.id}/revise`}
+                    style={{ fontSize: 13, fontWeight: 600 }}
+                  >
+                    정정 →
+                  </Link>
+                </p>
+              )}
             </li>
           ))}
         </ul>

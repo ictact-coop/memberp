@@ -2097,9 +2097,10 @@ R3를 끝낸 뒤 다시 R2로 돌아와 마지막 조각을 채웠다(FR-16 교�
   측정값을 등록할 때 추정치도 그대로 저장되고(막지 않는다), 화면에서
   "추정" 배지로 구분해서 보여주는 쪽으로 분리를 구현했다 — 실제로 확정
   기록과 추정 기록을 섞어 등록한 뒤 필터링이 정확히 갈림을 확인했다.
-- **측정값은 등록 후 수정하지 않는다**: 다른 "확정 실적류" 기록과 달리
-  수정·정정 기능 자체를 만들지 않았다 — 범위를 좁게 유지하기 위해서다
-  (아래 "아직 없는 것" 참고).
+- **측정값은 직접 고치지 않고 정정 이력으로 남긴다**(측정값 수정·정정
+  라운드): Activity의 정정 이력(`revisionOfId`/`supersededByActivityId`)
+  과 같은 패턴을 그대로 가져왔다 — 자세한 내용은 아래 "측정값 정정" 절
+  참고.
 - **권한은 `INDICATOR_ROLES`(`SECRETARIAT`·`SYSTEM_ADMIN`)**: 자원
   관리와 같은 운영 전반 권한. 조회(목록·상세)는 금전 정보가 아니라
   활동·결정처럼 로그인한 누구나 볼 수 있다.
@@ -2116,8 +2117,7 @@ R3를 끝낸 뒤 다시 R2로 돌아와 마지막 조각을 채웠다(FR-16 교�
   대상이 된다**: `IndicatorDefinition.autoMetric`(nullable
   `AutoIndicatorMetric` enum)이 그 표시다. 등록(`/indicators/new`)
   시점에만 고를 수 있고 나중에 바꾸는 기능은 없다 — 정의 자체를 수정하는
-  기능이 애초에 없어서(위 "측정값은 등록 후 수정하지 않는다"와 같은
-  이유로 범위를 좁혔다), 자연히 "한 번 정하면 그대로"가 됐다.
+  기능이 애초에 없어서, 자연히 "한 번 정하면 그대로"가 됐다.
 - **8개 산식은 사회적 자산 현황(`/social-assets`)이 이미 쓰는 것과
   똑같다**: `VOLUNTEER_PARTICIPANTS`(자원활동 참여자 수)·
   `VOLUNTEER_MINUTES`(자원활동 시간)·`MEMBER_PARTICIPATION_RATE`
@@ -2160,6 +2160,53 @@ R3를 끝낸 뒤 다시 R2로 돌아와 마지막 조각을 채웠다(FR-16 교�
   배지를 추가했고, 측정값 등록 폼은 자동 지표면 기간 입력란만 남기고
   안내 문구("이 지표는 자동 계산됩니다…")를 보여준 뒤 제출 버튼 문구도
   "자동 계산해서 등록"으로 바꾼다.
+
+## 측정값 정정 (`/indicators/measurements/[measurementId]/revise`, FR-18(R2) 일부 구현)
+
+"측정값은 등록 후 고치지 않는다"고 선을 그었던 걸 이번 라운드에서
+풀었다. 다만 "수정"이 아니라 Activity의 정정 이력과 똑같은 모양이다 —
+`IndicatorMeasurement`가 "확정 실적류" 기록이라 원본을 건드리지 않고
+새 행을 만든다.
+
+- **스키마는 Activity 정정 이력을 그대로 복사했다**: `revisionOfId`
+  (어떤 측정값을 대체하는지)·`revisions`(이 측정값을 대체한 것들, 거의
+  항상 최대 1개)·`supersededById`(`@unique`, 지금 나를 대체한 측정값)
+  세 필드를 Activity의 `revisionOfId`/`revisions`/
+  `supersededByActivityId`와 한 글자도 다르지 않은 구조로 추가했다
+  (`20261208060000_add_indicator_measurement_revision`). Contribution의
+  정정(수정본을 "확인"해야 현재 기록이 되는 2단계 흐름)이 아니라
+  Activity의 정정(만드는 즉시 현재 기록이 되는 1단계 흐름)을 따른
+  이유도 같다 — `IndicatorMeasurement`에는 "확인자"라는 개념이 없고
+  `INDICATOR_ROLES` 보유자 본인이 그대로 기록하는 성격이라, 본인이
+  정정하는데 남이 또 확인해 줄 대상이 없다.
+- **정정 가능 대상은 "아직 대체되지 않은 측정값"뿐이다**:
+  `supersededById`가 이미 찬 측정값(과거 버전)을 정정하려 하면
+  `error=already_revised`로 거부하고 지표 상세로 돌려보낸다 — 체인을
+  건너뛰고 과거 버전에서 다시 갈라지는 걸 막아, 정정 이력이 항상 일직선
+  으로만 이어지게 한다. 실제로 이미 정정된 원본을 다시 정정하려는
+  시도가 거부됨을 확인했다(검증 이력 참고).
+- **자동 지표의 정정도 측정값 등록과 완전히 같은 분기를 탄다**:
+  `/api/indicators/measurements/[measurementId]/revise`가
+  `/api/indicators/[id]/measurements/create`와 똑같이
+  `definition.autoMetric`을 확인해, 있으면 새로 고른 기간으로 값을
+  다시 계산하고(`computeAutoIndicatorValue`) `evidenceLevel`을
+  `EXTERNAL_RECORD`로 강제한다 — "정정이라고 다른 경로를 타지 않는다."
+  실제로 기간을 한 달에서 두 달로 넓혀 정정한 뒤, 새 측정값이 넓어진
+  기간의 기여를 모두 반영해 값이 정확히 바뀜을 확인했다(검증 이력
+  참고).
+- **화면은 Activity의 `/activities/[id]/revise`와 같은 전용 페이지다**:
+  등록 폼과 같은 필드를 원본 값으로 미리 채워 보여준다(`defaultValue`).
+  별도 토글 없이 전용 페이지로 둔 것도 Activity와 같은 이유다 — 측정값
+  목록의 각 항목마다 전체 폼을 매번 펼쳐 두면 화면이 번잡해진다.
+  지표 상세(`/indicators/[id]`)의 측정값 목록에는 대체되지 않은
+  측정값에만 "정정 →" 링크를 보여주고, 정정된 측정값에는 "정정됨"
+  배지와 "→ IND-00xx(으)로 대체됨"을, 정정본에는 "정정 이력: IND-00xx를
+  대체"를 보여준다 — 같은 정의 안에서 이미 불러온 목록으로 서로의
+  displayId를 찾으므로 추가 쿼리가 없다.
+- **감사기록은 Activity 정정과 같은 모양으로 둘 다 남긴다**: 원본에는
+  `UPDATE`("정정 이력: IND-00xx로 대체됨"), 새 행에는 `CREATE`("정정
+  이력: IND-00xx를 대체하며 생성됨") — 실제로 둘 다 정확한 내용으로
+  남는 것을 확인했다(검증 이력 참고).
 
 ## 결과물·지식 (`/deliverables`, FR-17(R2) 구현)
 
@@ -2420,12 +2467,6 @@ R2·R3를 끝낸 뒤 R4로 넘어간 조각. FR-23 핵심 검수 기준("활동 
   첨부파일은 메타데이터(파일명·크기·업로더 등)만 오가고 실제 파일 바이트는
   포함하지 않는다 — 로컬 디스크(또는 S3/MinIO)에 있는 파일 자체를 백업에
   같이 싸서 옮기는 것은 별도 작업으로 남겨둔다.
-- **측정값 수정·정정**: 지표 측정값은 등록 후 고치는 기능이 없다 — 잘못
-  입력했다면 지금은 새로 하나 더 등록해 바로잡는 수밖에 없다. 다른
-  "확정 실적류" 기록(활동·기여)의 정정 이력 패턴을 그대로 가져올 수도
-  있지만, 이번 범위에서는 뺐다. 자동 집계 지표(아래 "지표 자동 집계"
-  절)도 마찬가지로 재계산·수정 기능이 없다 — 값이 틀렸다고 느껴지면
-  새 측정값을 다시 등록해야 한다.
 - **학습 변화 자동 집계**: 교육 운영(`Attendance`/`Evaluation`)은 이제
   있고, 지표 자동 집계(`indicator-auto-metrics.ts`)도 v1.0 §9의 초기
   지표 8개를 자동 계산한다("지표 자동 집계" 절 참고). 다만 "학습
@@ -3288,3 +3329,23 @@ npm run dev                  # http://localhost:3000
     기간으로 측정값 등록을 시도하니 `error=auto_metric_unavailable`로
     거부되고 측정값이 실제로 생성되지 않음을 확인. `npm run lint`,
     `next build` 통과. 검증 후 테스트 데이터 삭제.
+  - 측정값 정정(`/api/indicators/measurements/[measurementId]/revise`,
+    `/indicators/measurements/[measurementId]/revise`): 빈 로컬 DB·CI와
+    똑같이 `prisma migrate deploy`로 새 마이그레이션(`revisionOfId`·
+    `supersededById` 컬럼)이 깨끗하게 적용됨을 확인. 실제 `npm run dev`
+    서버에 `curl`로 세션 쿠키·Origin 헤더를 실어 `INDICATOR_ROLES`
+    보유자 1명·제3자 1명으로 확인: 수동 지표의 측정값(값 10)을 등록한
+    뒤, 제3자의 정정 페이지 접근·정정 POST가 각각 `/forbidden`으로
+    거부됨; 역할 보유자가 값을 15로 정정하면 원본(IND-0005)은
+    `supersededById`가 새 측정값(IND-0006)으로 채워지고 새 측정값은
+    `revisionOfId`로 원본을 가리킴을 확인, 감사기록에도 원본 쪽 `UPDATE`
+    ·새 행 쪽 `CREATE`가 정확한 사유 문구로 남음을 확인, 지표 상세
+    화면에 "정정됨"·"→ IND-0006(으)로 대체됨"·"정정 이력: IND-0005를
+    대체"가 정확히 표시됨을 HTML에서 확인; 이미 정정된 원본(IND-0005)을
+    다시 정정하려는 GET·POST 요청이 각각 지표 상세로
+    `error=already_revised`와 함께 리다이렉트되고 측정값이 추가로
+    생성되지 않음을 확인; 자동 지표(`VOLUNTEER_MINUTES`)에 1월분
+    기여만 반영한 측정값(50분)을 등록한 뒤 기간을 2월까지 넓혀 정정하니
+    새 측정값이 두 달치 기여를 모두 반영해 70분으로 정확히 재계산되고
+    `evidenceLevel`이 여전히 `EXTERNAL_RECORD`로 유지됨을 확인. `npm run
+    lint`, `next build` 통과. 검증 후 테스트 데이터 삭제.
