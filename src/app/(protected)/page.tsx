@@ -16,6 +16,14 @@ export const dynamic = "force-dynamic";
 // 그리는 사업 책임자·사무국 홈의 전체 구성(예산·청구·성과 탭 등)은 계약·청구·
 // 지표 같은 R2 데이터 모델이 아직 없어 그대로 옮기지 못했고, 이미 있는 화면
 // (/review, /admin/invitations, /needs)으로 이어주는 요약 카드로 좁혔다.
+//
+// 처음 방문한 사람을 위한 안내: 참여 중인 활동·보완 요청·확인된 기여가 전부
+// 0건이면("아직 아무 발자취가 없는" 사람 — 신규 초대 수락 직후가 전형적인
+// 경우다) 전체 메뉴(/menu)로 안내하는 카드를 맨 위에 보여준다. 방문 횟수를
+// 따로 기록하지 않아 "진짜 첫 방문"은 구분할 수 없지만, 활동 이력이 비어
+// 있다는 사실 자체가 "둘러보기 안내가 필요한 사람"과 거의 같다. 이력이
+// 생기면 카드는 자동으로 사라지고, 돌아오는 사람에게는 아래 "전체 메뉴
+// 보기" 한 줄 링크만 계속 남는다.
 export default async function HomePage() {
   const active = await requireActiveSession();
 
@@ -115,6 +123,26 @@ export default async function HomePage() {
           <Link href="/my/notifications">확인하기 →</Link>
         </p>
       )}
+
+      {activeAssignments.length === 0 && needsRevision.length === 0 && recentConfirmed.length === 0 && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <p style={{ fontWeight: 600, margin: "0 0 6px" }}>공동체IT 운영허브에 오신 것을 환영합니다</p>
+          <p style={{ fontSize: 13, color: "var(--color-text-muted)", margin: "0 0 12px" }}>
+            이 곳에서 활동 참여 신청, 기여 기록, 상담·수요 확인, 회의·결정, 공유 자원·결과물
+            조회, 사회적 자산 현황까지 한 곳에서 처리할 수 있습니다. 아직 참여한 활동이
+            없다면 먼저 전체 메뉴에서 둘러보세요.
+          </p>
+          <Link href="/menu" className="btn-link">
+            전체 메뉴 둘러보기
+          </Link>
+        </div>
+      )}
+
+      <p style={{ fontSize: 13 }}>
+        <Link href="/menu" style={{ fontWeight: 600 }}>
+          전체 메뉴 보기 →
+        </Link>
+      </p>
 
       <p style={{ fontSize: 13 }}>
         <Link href="/social-assets" style={{ fontWeight: 600 }}>
