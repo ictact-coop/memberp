@@ -7,7 +7,10 @@ import { usePathname } from "next/navigation";
 // 두고, "메뉴"(전체 사이트 지도, /menu)를 더했다 — R1 때는 이 5개가 전부
 //였지만 R2~R4를 거치며 결과물·지표·자원·계약·회의·결정·사회적 자산 현황
 // 등이 늘어, 이 바에 없는 화면은 역할별 홈 카드나 직접 URL 없이는 찾아갈
-// 길이 없었다. "메뉴"는 그 전부를 한 곳에 모아 보여주는 입구다.
+// 길이 없었다. "메뉴"는 그 전부를 한 곳에 모아 보여주는 입구다. 넓은 화면
+// (데스크톱)에서는 globals.css가 이 바 자체를 숨기고 DesktopSidebar(같은
+// 전체 메뉴를 왼쪽에 상시 펼쳐 보여줌)로 대신한다 — className="bottom-nav"
+// 가 그 전환에 쓰인다.
 const NAV_ITEMS = [
   { href: "/", label: "홈" },
   { href: "/activities", label: "참여할 일" },
@@ -22,6 +25,7 @@ export function BottomNav() {
 
   return (
     <nav
+      className="bottom-nav"
       style={{
         position: "fixed",
         bottom: 0,

@@ -119,12 +119,15 @@ src/
           [id]/update/route.ts       POST: 분류 이름 수정(라벨 문자열을 쓰던 Subject 필드까지 함께 이전)
           merge/route.ts             POST: 분류 병합(참조 이전 후 source 사용 중지)
   components/
-    AppHeader.tsx        브랜드 로고(라임 배지 "IT" + 워드마크) — 모든 화면 상단에 고정, 홈("/")으로 가는 링크
-    BottomNav.tsx        모바일 기본 메뉴 (v0.2 §2.1 5개 + "메뉴"): 홈/참여할 일/기록하기/우리 조합/메뉴/내 정보
+    AppHeader.tsx        브랜드 로고(라임 배지 "IT" + 워드마크) — 좁은 화면 상단에 고정, 홈("/")으로 가는 링크(넓은 화면은 DesktopSidebar로 대체)
+    BottomNav.tsx        모바일 기본 메뉴 (v0.2 §2.1 5개 + "메뉴"): 홈/참여할 일/기록하기/우리 조합/메뉴/내 정보(넓은 화면은 DesktopSidebar로 대체)
+    DesktopSidebar.tsx     데스크톱 전용 왼쪽 사이드바(서버 컴포넌트) — buildMenuGroups로 역할별 메뉴 계산
+    DesktopSidebarNav.tsx  사이드바의 활성 링크 강조만 담당하는 클라이언트 부분
     ScreenPlaceholder.tsx  아직 구현되지 않은 화면의 공통 자리표시자
     AuditLogEntries.tsx   AuditLog 목록 렌더링 — 관리자 상태 이력 조회·내 담당 이력이 공유
   lib/
     prisma.ts            PrismaClient 싱글턴
+    site-menu.ts         전체 메뉴(/menu)·DesktopSidebar가 공유하는 역할별 메뉴 그룹 구성
     display-id.ts        ACT-0001 등 표시번호를 원자적으로 채번(DisplaySequence upsert)
     contribution-labels.ts  기여 유형·유무급·상태·증거수준 enum의 한글 라벨(화면 3곳 이상 공유)
     attachment-storage.ts   첨부파일 저장 추상화(ADR-0004) — 저장·읽기, 허용 타입·용량 제한
@@ -209,7 +212,7 @@ R1 범위 밖) 목업이었지만, 이번 작업은 **색상·타이포그래피
   파랑/노랑/빨강/회색 다섯 톤에 임의로 배분한 것이라, 실제 사용해보고 조합의
   감각과 안 맞으면 톤 배정만 바꾸면 된다.
 
-## 내비게이션 개선 — 전체 메뉴(`/menu`)·로고 홈 링크
+## 내비게이션 개선 — 전체 메뉴(`/menu`)·로고 홈 링크·데스크톱 사이드바
 
 R1 때 짠 바텀 내비게이션(`BottomNav`, v0.2 §2.1: 홈/참여할 일/기록하기/우리
 조합/내 정보 5개)은 당시 화면 수에 맞춘 것이었다. R2~R4를 거치며 회의·결정·
@@ -260,6 +263,47 @@ R1 때 짠 바텀 내비게이션(`BottomNav`, v0.2 §2.1: 홈/참여할 일/기
   "둘러보기 안내가 필요한 사람"과 거의 같다고 봤다 — 이력이 하나라도
   생기면 카드는 조용히 사라지고, 모두에게 늘 보이는 "전체 메뉴 보기" 한
   줄 링크만 남는다(돌아오는 사람을 위한 것).
+- **데스크톱(넓은 화면)에서는 전체 메뉴가 왼쪽 사이드바로 바뀐다**: "공동체IT
+  운영허브" 디자인 컨셉이 원래 데스크톱 사이드바 기반 목업이었던 것을(위
+  "화면 디자인 시스템" 절 — 1차 룩 개선 때는 "사이드바로 갈아엎는 것은
+  범위를 넘어서는 별도 결정"이라며 미뤄 뒀던 부분이다), 넓은 화면에서
+  메뉴를 왼쪽에 달라는 요청을 받아 이번에 실제로 들여왔다.
+  - **메뉴 구성은 한 곳(`site-menu.ts`)에서 공유한다**: `/menu` 페이지가
+    쓰던 그룹 구성 로직(`buildMenuGroups`, 역할별 필터링 포함)을
+    `src/lib/site-menu.ts`로 뽑아내, `/menu`와 `DesktopSidebar` 둘 다
+    같은 함수를 호출한다 — 접근 권한 판단을 두 곳에 따로 두면 한쪽만
+    고치고 잊어버리는 사고가 나기 쉽다.
+  - **서버 컴포넌트는 뷰포트를 모른다 — "둘 다 렌더링, CSS로 전환"**:
+    `(protected)/layout.tsx`가 `AppHeader`+`BottomNav`(기존)와
+    `DesktopSidebar`(신규)를 항상 같이 렌더링하고, `globals.css`의
+    `@media (min-width: 900px)`가 좁은 화면용 둘을 숨기고 사이드바만
+    보여준다(그 반대는 기본값이라 별도 규칙이 필요 없다). 흔히 쓰는
+    반응형 패턴이고, 서버 쪽에서 분기하려면 User-Agent 추정 등 더 불안정한
+    방법을 써야 해서 이 편이 간단하다.
+  - **"이 main 안에 사이드바가 있는가"를 `:has()`로 가린다**: 로그인 흐름
+    화면(`/login` 등)은 `DesktopSidebar`를 렌더링하지 않으므로 넓은 화면
+    에서도 기존 `AppHeader`가 그대로 보여야 한다. `main:has(.desktop-sidebar)`
+    (본문 들여쓰기)·`.app-header:has(~ .desktop-sidebar)`(헤더 숨김) 둘 다
+    "사이드바가 형제/자손으로 실제 존재하는 화면에서만" 적용되게 해, 로그인
+    화면에는 영향이 없다.
+  - **인라인 스타일은 `!important` 없이는 못 이긴다 — 실제로 걸려 확인한
+    문제**: `AppHeader`가 `style={{display:"flex"}}`를 인라인으로 쓰고
+    있어서, 처음 `.app-header:has(~ .desktop-sidebar){display:none}`만
+    썼을 때는 셀렉터가 정확히 매칭됐는데도(Playwright로 `.matches()`까지
+    확인) 실제 렌더링은 바뀌지 않았다 — 인라인 스타일이 비-`!important`
+    외부 CSS보다 항상 우선하기 때문이다. `!important`를 붙여서 고쳤다(이
+    한 곳만 예외로 뒀다). `BottomNav`는 인라인에 `display`가 없어 그대로
+    먹혔다.
+  - **사이드바 내용물 자체는 서버에서, 활성 표시만 클라이언트에서**:
+    `DesktopSidebar`(서버 컴포넌트)가 `buildMenuGroups`로 역할별 그룹을
+    계산해 `DesktopSidebarNav`(`"use client"`)에 넘기고, 그 안에서만
+    `usePathname`으로 현재 경로와 일치하는 링크를 강조한다 — `BottomNav`가
+    이미 쓰던 것과 같은 서버/클라이언트 경계 분리다.
+  - **실제로 1280px·860px·390px 세 폭으로 확인했다**(검증 이력 참고):
+    1280px에서는 사이드바가 보이고 헤더·바텀바는 사라지며 본문이 사이드바
+    폭만큼 들여써진다; 900px 미만(860px)에서는 기존 헤더+바텀 내비게이션
+    으로 그대로 돌아간다; 390px(모바일)은 이번 변경으로 전혀 달라지지
+    않았다.
 
 ## 인증 흐름 (ADR-0002 구현)
 
@@ -3139,3 +3183,17 @@ npm run dev                  # http://localhost:3000
     좁은 화면에서도 깨지지 않고, 넓은 화면에서는 내비게이션 항목들이
     본문과 같은 폭(720px)으로 가운데 정렬됨을 육안으로 확인. `npm run
     lint`, `next build` 통과. 검증 후 테스트 데이터 삭제.
+  - 데스크톱 사이드바(`DesktopSidebar`, `DesktopSidebarNav`, `site-menu.ts`):
+    새 스키마 변경 없음. `npm run dev`로 띄운 실제 서버에 Playwright로
+    1280px·860px·390px 세 뷰포트를 확인: 1280px에서는 왼쪽에 사이드바가
+    보이고(SECRETARIAT+FINANCE 역할 계정으로 계약·청구·입출금·운영 관리
+    까지 모두 나타남을 확인) 기존 상단 헤더·바텀 내비게이션은 사라지며,
+    `/needs` 방문 시 사이드바의 "상담·수요" 링크가 정확히 활성 표시됨을
+    확인; 처음에는 `.app-header:has(~ .desktop-sidebar){display:none}`
+    (`!important` 없이)로는 실제로 숨겨지지 않는 버그를 `getComputedStyle`
+    로 직접 확인(인라인 `style={{display:"flex"}}`가 우선 적용되고 있었다)
+    했고, `!important`를 추가해 고친 뒤 다시 확인해 `display: none`이
+    실제로 적용됨을 확인; 860px(900px 미만)에서는 기존 헤더+바텀
+    내비게이션으로 정확히 돌아감을 확인; 390px(모바일)은 이번 변경으로
+    전혀 달라지지 않았음을 스크린샷으로 재확인. `npm run lint`,
+    `next build` 통과. 검증 후 테스트 데이터 삭제.
