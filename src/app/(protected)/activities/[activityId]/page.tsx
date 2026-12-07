@@ -15,7 +15,11 @@ import {
 } from "@/lib/activity-status";
 import { ATTACHMENT_MAX_SIZE_BYTES } from "@/lib/attachment-storage";
 import { TASK_STATUS_BADGE_TONE, TASK_STATUS_LABELS } from "@/lib/task-labels";
-import { TASK_TRANSITION_LABELS, availableTaskTransitions } from "@/lib/task-status";
+import {
+  SELF_SERVICE_TASK_ACTIONS,
+  TASK_TRANSITION_LABELS,
+  availableTaskTransitions,
+} from "@/lib/task-status";
 import { EVALUATION_TIMING_LABELS } from "@/lib/education-labels";
 
 export const dynamic = "force-dynamic";
@@ -154,6 +158,14 @@ export default async function ActivityDetailPage({
         })
       : [];
   const assigneeLabelById = new Map(assigneeAccounts.map((a) => [a.id, a.email ?? a.phone ?? a.id]));
+
+  // 업무 담당자 자가 처리: 책임자가 아니어도 자신이 배정된 업무는 볼 수 있고,
+  // "시작"·"완료"만 스스로 처리할 수 있다(task-status.ts의
+  // SELF_SERVICE_TASK_ACTIONS·Task 모델 주석 참고). 책임자는 여전히 전체
+  // 업무 목록·등록 폼을 본다.
+  const myAssignedTasks = activity.tasks.filter((task) => task.assigneeAccountId === active.account.id);
+  const showTasksSection = isManager || myAssignedTasks.length > 0;
+  const visibleTasks = isManager ? activity.tasks : myAssignedTasks;
 
   // 출석·평가 참여자 선택형 — 등록된 사람(Subject)이거나, 없으면 과정 내
   // 식별자를 직접 입력한다(Attendance/Evaluation 모델 주석 참고).
@@ -324,60 +336,73 @@ export default async function ActivityDetailPage({
         )}
       </div>
 
-      {isManager && (
+      {showTasksSection && (
         <>
-          <h2 style={{ fontSize: 16, marginTop: 24 }}>업무 ({activity.tasks.length})</h2>
-          {activity.tasks.length === 0 ? (
+          <h2 style={{ fontSize: 16, marginTop: 24 }}>
+            {isManager ? `업무 (${activity.tasks.length})` : `내가 담당한 업무 (${myAssignedTasks.length})`}
+          </h2>
+          {visibleTasks.length === 0 ? (
             <p style={{ color: "var(--color-text-muted)" }}>등록된 업무가 없습니다.</p>
           ) : (
             <ul className="card-list">
-              {activity.tasks.map((task) => (
-                <li key={task.id} className="card">
-                  <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>{task.displayId}</div>
-                  <div style={{ fontWeight: 600, margin: "2px 0" }}>
-                    {task.title}{" "}
-                    <span className={`badge ${TASK_STATUS_BADGE_TONE[task.status]}`}>
-                      {TASK_STATUS_LABELS[task.status]}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-                    담당: {task.assigneeAccountId ? assigneeLabelById.get(task.assigneeAccountId) ?? "알 수 없음" : "미배정"}
-                    {task.dueDate && ` · 기한: ${task.dueDate.toISOString().slice(0, 10)}`}
-                  </div>
-                  {task.description && (
-                    <p style={{ fontSize: 13, margin: "6px 0 0" }}>{task.description}</p>
-                  )}
-                  {task.cancelReason && (
-                    <p style={{ fontSize: 12, color: "var(--color-text-muted)", margin: "4px 0 0" }}>
-                      취소 사유: {task.cancelReason}
-                    </p>
-                  )}
-                  {availableTaskTransitions(task.status).length > 0 && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
-                      {availableTaskTransitions(task.status).map((transitionAction) => (
-                        <form key={transitionAction} method="POST" action={`/api/tasks/${task.id}/transition`}>
-                          <input type="hidden" name="action" value={transitionAction} />
-                          {transitionAction === "cancel" && (
-                            <input
-                              type="text"
-                              name="reason"
-                              placeholder="취소 사유"
-                              required
-                              style={{ fontSize: 12, padding: "2px 6px", marginRight: 4 }}
-                            />
-                          )}
-                          <button type="submit" style={{ fontSize: 12, padding: "2px 8px" }}>
-                            {TASK_TRANSITION_LABELS[transitionAction]}
-                          </button>
-                        </form>
-                      ))}
+              {visibleTasks.map((task) => {
+                const isAssignee = task.assigneeAccountId === active.account.id;
+                const allowedActions = availableTaskTransitions(task.status).filter(
+                  (action) => isManager || (isAssignee && SELF_SERVICE_TASK_ACTIONS.includes(action)),
+                );
+                return (
+                  <li key={task.id} className="card">
+                    <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>{task.displayId}</div>
+                    <div style={{ fontWeight: 600, margin: "2px 0" }}>
+                      {task.title}{" "}
+                      <span className={`badge ${TASK_STATUS_BADGE_TONE[task.status]}`}>
+                        {TASK_STATUS_LABELS[task.status]}
+                      </span>
                     </div>
-                  )}
-                </li>
-              ))}
+                    <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+                      담당:{" "}
+                      {task.assigneeAccountId
+                        ? isAssignee && !isManager
+                          ? "나"
+                          : assigneeLabelById.get(task.assigneeAccountId) ?? "알 수 없음"
+                        : "미배정"}
+                      {task.dueDate && ` · 기한: ${task.dueDate.toISOString().slice(0, 10)}`}
+                    </div>
+                    {task.description && (
+                      <p style={{ fontSize: 13, margin: "6px 0 0" }}>{task.description}</p>
+                    )}
+                    {task.cancelReason && (
+                      <p style={{ fontSize: 12, color: "var(--color-text-muted)", margin: "4px 0 0" }}>
+                        취소 사유: {task.cancelReason}
+                      </p>
+                    )}
+                    {allowedActions.length > 0 && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+                        {allowedActions.map((transitionAction) => (
+                          <form key={transitionAction} method="POST" action={`/api/tasks/${task.id}/transition`}>
+                            <input type="hidden" name="action" value={transitionAction} />
+                            {transitionAction === "cancel" && (
+                              <input
+                                type="text"
+                                name="reason"
+                                placeholder="취소 사유"
+                                required
+                                style={{ fontSize: 12, padding: "2px 6px", marginRight: 4 }}
+                              />
+                            )}
+                            <button type="submit" style={{ fontSize: 12, padding: "2px 8px" }}>
+                              {TASK_TRANSITION_LABELS[transitionAction]}
+                            </button>
+                          </form>
+                        ))}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
-          {!isLocked && (
+          {isManager && !isLocked && (
             <form method="POST" action={`/api/activities/${activity.id}/tasks/create`} className="card">
               <label htmlFor="task-title" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
                 새 업무 제목
