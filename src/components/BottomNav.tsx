@@ -3,12 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// v0.2 §2.1 모바일 기본 메뉴: 홈 / 참여할 일 / 기록하기 / 우리 조합 / 내 정보
+// v0.2 §2.1 모바일 기본 메뉴(홈/참여할 일/기록하기/우리 조합/내 정보) 그대로
+// 두고, "메뉴"(전체 사이트 지도, /menu)를 더했다 — R1 때는 이 5개가 전부
+//였지만 R2~R4를 거치며 결과물·지표·자원·계약·회의·결정·사회적 자산 현황
+// 등이 늘어, 이 바에 없는 화면은 역할별 홈 카드나 직접 URL 없이는 찾아갈
+// 길이 없었다. "메뉴"는 그 전부를 한 곳에 모아 보여주는 입구다.
 const NAV_ITEMS = [
   { href: "/", label: "홈" },
   { href: "/activities", label: "참여할 일" },
   { href: "/my/contributions/new", label: "기록하기" },
   { href: "/needs", label: "우리 조합" },
+  { href: "/menu", label: "메뉴" },
   { href: "/my/profile", label: "내 정보" },
 ] as const;
 
@@ -22,32 +27,37 @@ export function BottomNav() {
         bottom: 0,
         left: 0,
         right: 0,
-        display: "flex",
         background: "var(--color-primary)",
-        boxShadow: "0 -1px 0 rgba(0,0,0,0.08)",
+        borderTop: "3px solid var(--color-accent)",
+        boxShadow: "0 -4px 16px rgba(0,0,0,0.18)",
       }}
     >
-      {NAV_ITEMS.map((item) => {
-        const active =
-          item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            style={{
-              flex: 1,
-              textAlign: "center",
-              padding: "10px 4px 12px",
-              fontSize: 12,
-              textDecoration: "none",
-              fontWeight: active ? 700 : 500,
-              color: active ? "var(--color-accent)" : "rgba(255,255,255,0.65)",
-            }}
-          >
-            {item.label}
-          </Link>
-        );
-      })}
+      {/* main의 max-width(720px)에 맞춰 중앙 정렬한다 — 넓은 화면에서 어두운
+          바가 가운데 콘텐츠와 분리된 채 화면 끝까지 늘어나 눈에 덜 띄는
+          문제를 줄인다. */}
+      <div style={{ display: "flex", maxWidth: 720, margin: "0 auto" }}>
+        {NAV_ITEMS.map((item) => {
+          const active =
+            item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              style={{
+                flex: 1,
+                textAlign: "center",
+                padding: "10px 4px 12px",
+                fontSize: 12,
+                textDecoration: "none",
+                fontWeight: active ? 700 : 500,
+                color: active ? "var(--color-accent)" : "rgba(255,255,255,0.8)",
+              }}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
+      </div>
     </nav>
   );
 }
