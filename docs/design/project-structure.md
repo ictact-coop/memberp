@@ -682,8 +682,11 @@ attachment-storage.ts` 두 함수(저장·읽기)만 바꾸면 되도록 감싸 
   리다이렉트) 화면에서는 항상 열려 있지만, API(`/api/contributions/[id]/attachments`,
   `/api/attachments/[id]/delete`)도 독립적으로 같은 조건을 다시 확인한다 — 제출·확인된
   기여에 몰래 증거를 끼워 넣거나 빼는 것을 막기 위해서다.
-- **업로드 제한**: 이미지(JPEG/PNG/WEBP/GIF) 또는 PDF만, 파일당 10MB까지
-  (`src/lib/attachment-storage.ts`). 그 외 형식이나 용량 초과는 각각
+- **업로드 제한**: 이미지(JPEG/PNG/WEBP/GIF)·PDF·문서(Word/Excel/PowerPoint)·
+  압축(ZIP)·마크다운/일반 텍스트만, 파일당 10MB까지(`src/lib/
+  attachment-storage.ts`의 `ATTACHMENT_ALLOWED_MIME_TYPES`·
+  `ATTACHMENT_MAX_SIZE_BYTES` — 문서·압축 형식은 "결과물 실제 파일 첨부"
+  라운드에서 추가했다). 그 외 형식이나 용량 초과는 각각
   `error=attachment_type`/`attachment_too_large`로 거부한다. 원본 파일명은
   화면에 보여줄 때만 쓰고, 실제 저장 키(`fileKey`)는 서버가 무작위로 만든다 —
   경로 조작이나 파일명 충돌을 막기 위해서다.
@@ -702,28 +705,32 @@ attachment-storage.ts` 두 함수(저장·읽기)만 바꾸면 되도록 감싸 
   것이며(수동 복구는 아직 DB 조작으로만 가능), 다운로드 라우트는 `deletedAt`이
   있으면 무조건 거부한다.
 
-### 활동·상담·수요 첨부파일
+### 활동·상담·수요·결과물 첨부파일
 
-`Attachment.entityType`에 처음부터 있던 `ACTIVITY`·`NEED`를 실제로 채운다.
-계획서·정산 자료·회의록처럼 기여 증빙과는 성격이 다른 자료를 위한 것이라 화면·
-API는 따로 두되(`/api/activities/[activityId]/attachments`, `/api/needs/[needId]/
-attachments`), 다운로드·삭제(`/api/attachments/[id]/delete`, `.../download`)는
-기여 증빙과 하나의 라우트를 공유한다 — `attachment.entityType`으로 분기해
-누가 담당자인지, 잠겼는지를 그때그때 다시 조회해 확인한다.
+`Attachment.entityType`에 처음부터 있던 `ACTIVITY`·`NEED`를 실제로 채우고,
+나중에(결과물 실제 파일 첨부 라운드) `DELIVERABLE`을 추가했다. 계획서·정산
+자료·회의록·결과물 파일처럼 기여 증빙과는 성격이 다른 자료를 위한 것이라
+화면·API는 따로 두되(`/api/activities/[activityId]/attachments`,
+`/api/needs/[needId]/attachments`, `/api/deliverables/[id]/attachments`),
+다운로드·삭제(`/api/attachments/[id]/delete`, `.../download`)는 기여 증빙과
+하나의 라우트를 공유한다 — `attachment.entityType`으로 분기해 누가 담당자인지,
+잠겼는지를 그때그때 다시 조회해 확인한다.
 
 - **업로드 권한·잠금은 그 대상의 수정 권한과 같다**: 활동 첨부는 그 활동의
   `managerAccountId`만, 종료·취소(`CLOSED`/`CANCELLED`)면 잠긴다(활동 수정과
   똑같은 조건). 상담·수요 첨부는 그 건의 `assigneeAccountId`만, 사업화·종결
-  (`CONVERTED`/`CLOSED`)이면 잠긴다(상담·수요 수정과 똑같은 조건). 별도의 잠금
-  규칙을 새로 만들지 않고 이미 있는 "이 상태에서는 못 고친다" 판단을 그대로
-  재사용한 것이다.
+  (`CONVERTED`/`CLOSED`)이면 잠긴다(상담·수요 수정과 똑같은 조건). 결과물은
+  "담당자 1명" 필드가 없어 `DELIVERABLE_ROLES` 보유자 전체가 업로드할 수
+  있고, 보관(`archivedAt` 설정)되면 잠긴다 — 별도의 잠금 규칙을 새로 만들지
+  않고 이미 있는 "이 상태에서는 못 고친다" 판단을 그대로 재사용한 것이다.
 - **잠긴 뒤에도 기존 첨부는 그대로 보인다**: 잠금은 "추가·삭제"만 막는다.
   활동을 종료한 뒤에도 종료 전에 올린 첨부는 목록에 그대로 남고 다운로드도
   똑같이 된다 — 화면에서는 그 상태일 때 "첨부"·"삭제" 버튼 자체가 사라질 뿐이다.
 - **목록은 담당자에게만 보인다**: 다운로드 권한이 업로더·담당자로 제한되는 것과
-  같은 이유로, 첨부 섹션 자체를 활동 책임자·상담 담당자가 아닌 사람에게는
-  아예 보여주지 않는다 — 눌러도 막히는 링크를 보여주는 것보다 화면에서부터
-  안 보이는 편이 맞다고 판단했다.
+  같은 이유로, 첨부 섹션 자체를 활동 책임자·상담 담당자·(결과물은)
+  `DELIVERABLE_ROLES` 보유자가 아닌 사람에게는 아예 보여주지 않는다 —
+  눌러도 막히는 링크를 보여주는 것보다 화면에서부터 안 보이는 편이
+  맞다고 판단했다.
 - **정직하게 남겨둔 것**: ADR-0004가 명시하듯 이 저장 방식은 서버를 한 대만
   운영한다고 전제한다(수평 확장 불가), 백업 계획이 없다, 바이러스 검사를 하지
   않는다. (수평 확장·백업 문제는 아래 "첨부파일 저장소 — S3/MinIO 지원"으로
@@ -2022,13 +2029,31 @@ v1.0 §4 "지식 축적:
   (`DeliverableReuse`, 나중에 다른 활동에서 가져다 쓴 기록)를 구분했다
   — 같은 결과물·활동 조합은 유일 제약으로 중복 등록을 막는다(실제로
   중복 등록을 시도해 거부됨을 확인했다 — 검증 이력 참고).
-- **실제 파일 첨부는 범위 밖이다**: 지금은 제목·버전·작성자 등 메타데이터만
-  기록한다 — 실제 파일은 아직 연결하지 않았다("아직 없는 것" 참고).
 - **공개범위는 저장·표시만 한다**: Activity·Need·Subject의 visibility와
   같은 한계 — 실제 접근 차단(예: RESTRICTED를 누가 못 보게 막는 것)은
-  이 코드베이스 어디에도 아직 없고, 이번에도 새로 만들지 않았다.
+  이 코드베이스 어디에도 아직 없고, 이번에도 새로 만들지 않았다. 아래
+  "결과물 실제 파일 첨부"의 다운로드 권한도 그래서 visibility를 보지
+  않고 활동·상담 첨부와 같은 "담당 권한" 기준으로만 가린다.
 - **권한은 `DELIVERABLE_ROLES`(`SECRETARIAT`·`SYSTEM_ADMIN`)**: 자원·
   지표와 같은 운영 전반 권한. 조회는 로그인한 누구나 가능하다.
+- **결과물 실제 파일 첨부**: 활동·상담·기여 첨부(ADR-0004)와 같은 저장
+  방식을 결과물에도 적용했다 — `AttachmentEntityType`에 `DELIVERABLE`을
+  추가(`20261207040000_add_deliverable_attachment_entity_type`, `ALTER
+  TYPE ... ADD VALUE`)하고, `entityType`/`entityId`로 참조하는 기존
+  방식(Activity·Need와 같은 원칙 — Contribution처럼 전용 FK를 추가로
+  두지는 않았다)을 그대로 따랐다. **담당 권한은 `DELIVERABLE_ROLES`**다
+  — 활동·상담과 달리 결과물에는 "담당자 1명" 필드(managerAccountId 등)가
+  없어서, 업로드·다운로드·삭제 모두 역할 보유자 기준으로 가린다(삭제는
+  기존 원칙 그대로 업로더 본인만, 보관(`archivedAt`)된 결과물에는 추가할
+  수 없음). **허용 파일 형식을 공유 허용 목록 자체에 넓혔다**
+  (`attachment-storage.ts`의 `ATTACHMENT_ALLOWED_MIME_TYPES`에 docx·
+  xlsx·pptx·zip·markdown/일반 텍스트를 추가) — 기획서가 결과물 예시로
+  "가이드·코드·템플릿"을 드는데 기존 허용 목록(이미지·PDF)만으로는
+  부족했기 때문이다. entityType별로 다른 허용 목록을 두지 않고 기여·
+  활동·상담 첨부에도 똑같이 넓어지게 했다(ADR-0001 — 쪼갤 필요가
+  확인되기 전에는 하나로 둔다). `<input accept>` 속성에 반복해서 나열
+  하던 걸 `ATTACHMENT_ACCEPT_ATTR` 상수로 묶어, 허용 목록이 또 바뀌어도
+  업로드 폼 네 곳을 따로 고칠 필요가 없게 했다.
 
 ## 교육 운영 (`/activities/[activityId]`, FR-16(R2) 구현, R2 완료)
 
@@ -2244,13 +2269,6 @@ R2·R3를 끝낸 뒤 R4로 넘어간 조각. FR-23 핵심 검수 기준("활동 
   입력했다면 지금은 새로 하나 더 등록해 바로잡는 수밖에 없다. 다른
   "확정 실적류" 기록(활동·기여)의 정정 이력 패턴을 그대로 가져올 수도
   있지만, 이번 범위에서는 뺐다.
-- **결과물 실제 파일 첨부**: 결과물(`Deliverable`)은 이제 있다("결과물·
-  지식" 절 참고). 다만 지금은 제목·버전·작성자 등 메타데이터만 기록하고
-  실제 파일(문서·코드 등)은 연결하지 않는다 — 첨부파일 시스템
-  (`Attachment`)에 `DELIVERABLE` entityType을 추가하려면 다운로드·삭제
-  라우트의 기존 entityType별 권한 분기(`src/app/api/attachments/[id]/download`)
-  를 함께 고쳐야 해서, 이번 범위에서는 메타데이터 기록까지만 하고
-  첨부는 다음으로 미뤘다.
 - **학습 변화 자동 집계**: 교육 운영(`Attendance`/`Evaluation`)은 이제
   있다("교육 운영" 절 참고). 다만 사전·사후 평가 점수 차이를 자동으로
   계산해 보여주는 리포트 화면은 없다 — 지금은 개별 기록 조회까지만
@@ -3039,3 +3057,16 @@ npm run dev                  # http://localhost:3000
     거부되지만(다시 열기는 자가 처리 대상이 아님) 책임자의 "다시 열기"
     요청은 성공해 OPEN으로 돌아감을 확인; `npm run lint`, `next build`
     통과. 검증 후 테스트 데이터 삭제.
+  - 결과물 실제 파일 첨부(`/api/deliverables/[id]/attachments`,
+    `/api/attachments/[id]/{download,delete}`): 빈 로컬 DB·CI와 똑같이
+    `prisma migrate deploy`로 새 마이그레이션(`AttachmentEntityType`에
+    `DELIVERABLE` 추가)이 깨끗하게 적용됨을 확인. `npm run dev`로 띄운
+    실제 서버에 `curl`로 세션 쿠키·Origin 헤더를 실어 `DELIVERABLE_ROLES`
+    보유자 1명·제3자 1명으로 확인: 제3자의 업로드 시도가 거부됨; 역할
+    보유자가 마크다운 파일(`text/markdown`, 넓힌 허용 목록에 새로 들어간
+    형식)을 올려 성공하고 DB에 정확한 MIME 타입으로 기록됨; 제3자의
+    다운로드·삭제 시도가 각각 `/forbidden`·`error=forbidden`으로 거부됨;
+    업로더 본인의 다운로드는 실제 파일 내용(바이트 그대로)을 성공적으로
+    받아옴; 업로더 본인의 삭제는 성공(소프트 삭제); 결과물을 보관
+    (`archivedAt` 설정)한 뒤 업로드를 시도하면 `error=locked`로 거부됨을
+    확인; `npm run lint`, `next build` 통과. 검증 후 테스트 데이터 삭제.

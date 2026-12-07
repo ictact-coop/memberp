@@ -13,7 +13,7 @@ import {
   ACTIVITY_TRANSITION_REASON_LABELS,
   availableActivityTransitions,
 } from "@/lib/activity-status";
-import { ATTACHMENT_MAX_SIZE_BYTES } from "@/lib/attachment-storage";
+import { ATTACHMENT_ACCEPT_ATTR, ATTACHMENT_MAX_SIZE_BYTES } from "@/lib/attachment-storage";
 import { TASK_STATUS_BADGE_TONE, TASK_STATUS_LABELS } from "@/lib/task-labels";
 import {
   SELF_SERVICE_TASK_ACTIONS,
@@ -36,7 +36,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   already_revised: "이미 정정된 활동입니다. 최신 버전을 보여드립니다.",
   attachment_required: "첨부할 파일을 선택하세요.",
   attachment_too_large: `첨부파일은 ${Math.floor(ATTACHMENT_MAX_SIZE_BYTES / 1024 / 1024)}MB 이하만 가능합니다.`,
-  attachment_type: "이미지(JPEG/PNG/WEBP/GIF) 또는 PDF만 첨부할 수 있습니다.",
+  attachment_type: "이미지·PDF·문서(Word/Excel/PowerPoint)·압축(ZIP)·마크다운/텍스트 파일만 첨부할 수 있습니다.",
   invalid_task: "업무 제목을 입력하세요.",
   invalid_assignee: "선택한 담당자 계정을 확인할 수 없습니다.",
   invalid_participant: "참여자를 등록된 사람 또는 직접 입력 중 하나로만 입력하세요.",
@@ -696,7 +696,7 @@ export default async function ActivityDetailPage({
                 <input
                   type="file"
                   name="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+                  accept={ATTACHMENT_ACCEPT_ATTR}
                 />
                 <button type="submit" style={{ padding: "6px 12px", fontSize: 14 }}>
                   첨부
