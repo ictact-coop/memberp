@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
 import { DELIVERABLE_ROLES, hasAnyRole } from "@/lib/auth/roles";
 import { VISIBILITY_LABELS } from "@/lib/activity-labels";
+import { ATTACHMENT_ACCEPT_ATTR, ATTACHMENT_MAX_SIZE_BYTES } from "@/lib/attachment-storage";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,11 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid: "관련 활동을 선택하세요.",
   invalid_activity: "선택한 활동을 확인할 수 없습니다.",
   duplicate_reuse: "이 활동은 이미 재사용 사례로 등록돼 있습니다.",
+  forbidden: "담당자만 처리할 수 있습니다.",
+  locked: "보관된 결과물은 수정할 수 없습니다.",
+  attachment_required: "첨부할 파일을 선택하세요.",
+  attachment_too_large: `첨부파일은 ${Math.floor(ATTACHMENT_MAX_SIZE_BYTES / 1024 / 1024)}MB 이하만 가능합니다.`,
+  attachment_type: "이미지·PDF·문서(Word/Excel/PowerPoint)·압축(ZIP)·마크다운/텍스트 파일만 첨부할 수 있습니다.",
 };
 
 const REVIEWABLE_VISIBILITIES = ["MEMBER", "TEAM", "RESTRICTED"] as const;
@@ -55,6 +61,15 @@ export default async function DeliverableDetailPage({
         select: { id: true, displayId: true, title: true },
       })
     : [];
+  // 첨부는 활동·상담과 같은 원칙으로 담당 권한(DELIVERABLE_ROLES) 보유자만
+  // 다룬다 — 목록 자체도 다른 사람에게는 보여주지 않는다.
+  const attachments = canManage
+    ? await prisma.attachment.findMany({
+        where: { entityType: "DELIVERABLE", entityId: deliverable.id, deletedAt: null },
+        orderBy: { uploadedAt: "desc" },
+      })
+    : [];
+  const canEditAttachments = canManage && !deliverable.archivedAt;
 
   return (
     <section>
@@ -196,6 +211,53 @@ export default async function DeliverableDetailPage({
             재사용 사례 등록
           </button>
         </form>
+      )}
+
+      {canManage && (
+        <>
+          <h2 style={{ fontSize: 16, marginTop: 24 }}>첨부파일</h2>
+          <div className="card">
+            {attachments.length === 0 ? (
+              <p style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 0 }}>
+                아직 첨부한 파일이 없습니다.
+              </p>
+            ) : (
+              <ul style={{ listStyle: "none", padding: 0 }}>
+                {attachments.map((attachment) => (
+                  <li key={attachment.id} style={{ fontSize: 14, marginBottom: 6 }}>
+                    <a href={`/api/attachments/${attachment.id}/download`} style={{ fontWeight: 600 }}>
+                      {attachment.fileName}
+                    </a>{" "}
+                    {canEditAttachments && (
+                      <form
+                        method="POST"
+                        action={`/api/attachments/${attachment.id}/delete`}
+                        style={{ display: "inline" }}
+                      >
+                        <button type="submit" className="btn-outline" style={{ fontSize: 12, padding: "2px 8px" }}>
+                          삭제
+                        </button>
+                      </form>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {canEditAttachments && (
+              <form
+                method="POST"
+                action={`/api/deliverables/${deliverable.id}/attachments`}
+                encType="multipart/form-data"
+                style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center" }}
+              >
+                <input type="file" name="file" accept={ATTACHMENT_ACCEPT_ATTR} />
+                <button type="submit" style={{ padding: "6px 12px", fontSize: 14 }}>
+                  첨부
+                </button>
+              </form>
+            )}
+          </div>
+        </>
       )}
     </section>
   );

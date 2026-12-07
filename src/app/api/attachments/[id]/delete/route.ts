@@ -3,9 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { getActiveSession } from "@/lib/auth/session";
 
 // 잘못 올린 첨부파일을 지운다. 실제 파일은 디스크에 남기고(ADR-0004) DB에서만
-// 소프트 삭제한다 — 업로더 본인만, 그리고 그 대상(기여/활동/상담)이 잠기지 않은
-// 상태일 때만 가능하다. entityType별로 "누가 잠그는가"·"어디로 돌아가는가"가
-// 다르므로 각각 조회해 확인한다.
+// 소프트 삭제한다 — 업로더 본인만, 그리고 그 대상(기여/활동/상담/결과물)이
+// 잠기지 않은 상태일 때만 가능하다. entityType별로 "누가 잠그는가"·"어디로
+// 돌아가는가"가 다르므로 각각 조회해 확인한다.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const active = await getActiveSession();
   if (!active) {
@@ -61,6 +61,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     await prisma.attachment.update({ where: { id }, data: { deletedAt: new Date() } });
     return NextResponse.redirect(new URL(`/activities/${activity.id}`, request.url));
+  }
+
+  if (attachment.entityType === "DELIVERABLE") {
+    const deliverable = await prisma.deliverable.findUnique({ where: { id: attachment.entityId } });
+    if (!deliverable) {
+      return NextResponse.redirect(new URL("/deliverables", request.url));
+    }
+    if (deliverable.archivedAt) {
+      return NextResponse.redirect(new URL(`/deliverables/${deliverable.id}?error=locked`, request.url));
+    }
+    await prisma.attachment.update({ where: { id }, data: { deletedAt: new Date() } });
+    return NextResponse.redirect(new URL(`/deliverables/${deliverable.id}`, request.url));
   }
 
   // NEED

@@ -8,7 +8,7 @@ import {
   COMPENSATION_BASIS_LABELS,
   EVIDENCE_LEVEL_LABELS,
 } from "@/lib/contribution-labels";
-import { ATTACHMENT_MAX_SIZE_BYTES } from "@/lib/attachment-storage";
+import { ATTACHMENT_ACCEPT_ATTR, ATTACHMENT_MAX_SIZE_BYTES } from "@/lib/attachment-storage";
 
 const ERROR_MESSAGES: Record<string, string> = {
   no_subject: "계정에 연결된 사람 정보가 없습니다. 사무국에 문의하세요.",
@@ -20,7 +20,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   locked: "제출·확인된 기여에는 첨부파일을 추가·삭제할 수 없습니다.",
   attachment_required: "첨부할 파일을 선택하세요.",
   attachment_too_large: `첨부파일은 ${Math.floor(ATTACHMENT_MAX_SIZE_BYTES / 1024 / 1024)}MB 이하만 가능합니다.`,
-  attachment_type: "이미지(JPEG/PNG/WEBP/GIF) 또는 PDF만 첨부할 수 있습니다.",
+  attachment_type: "이미지·PDF·문서(Word/Excel/PowerPoint)·압축(ZIP)·마크다운/텍스트 파일만 첨부할 수 있습니다.",
 };
 
 function todayInputValue(date: Date): string {
@@ -303,7 +303,7 @@ export default async function NewContributionPage({
             encType="multipart/form-data"
             style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center" }}
           >
-            <input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" />
+            <input type="file" name="file" accept={ATTACHMENT_ACCEPT_ATTR} />
             <button type="submit" style={{ padding: "6px 12px", fontSize: 14 }}>
               첨부
             </button>

@@ -240,6 +240,7 @@ enum AttachmentEntityType {
   NEED
   ACTIVITY
   CONTRIBUTION
+  DELIVERABLE
 }
 
 enum NotificationType {

@@ -11,7 +11,7 @@ import {
   NEED_STATUS_LABELS,
 } from "@/lib/need-labels";
 import { NEED_TRANSITION_LABELS, availableNeedTransitions } from "@/lib/need-status";
-import { ATTACHMENT_MAX_SIZE_BYTES } from "@/lib/attachment-storage";
+import { ATTACHMENT_ACCEPT_ATTR, ATTACHMENT_MAX_SIZE_BYTES } from "@/lib/attachment-storage";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +28,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_close_type: "종결 유형을 선택해야 합니다.",
   attachment_required: "첨부할 파일을 선택하세요.",
   attachment_too_large: `첨부파일은 ${Math.floor(ATTACHMENT_MAX_SIZE_BYTES / 1024 / 1024)}MB 이하만 가능합니다.`,
-  attachment_type: "이미지(JPEG/PNG/WEBP/GIF) 또는 PDF만 첨부할 수 있습니다.",
+  attachment_type: "이미지·PDF·문서(Word/Excel/PowerPoint)·압축(ZIP)·마크다운/텍스트 파일만 첨부할 수 있습니다.",
 };
 
 // 상담·수요 상세 — FR-08. v0.1 §3.1 상태 전이를 담당자(assigneeAccountId)만 처리한다
@@ -279,7 +279,7 @@ export default async function NeedDetailPage({
                 <input
                   type="file"
                   name="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+                  accept={ATTACHMENT_ACCEPT_ATTR}
                 />
                 <button type="submit" style={{ padding: "6px 12px", fontSize: 14 }}>
                   첨부

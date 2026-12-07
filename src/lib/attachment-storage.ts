@@ -22,13 +22,28 @@ const LOCAL_STORAGE_DIR = process.env.ATTACHMENT_STORAGE_DIR
 
 export const ATTACHMENT_MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 
+// 결과물(Deliverable) 첨부를 더하면서 문서·압축 형식을 추가했다(기획서가
+// 결과물 예시로 "가이드·코드·템플릿"을 들어, 이미지·PDF만으로는 부족했다).
+// 공유 허용 목록이라 기여·활동·상담 첨부에도 똑같이 적용된다 — entityType별로
+// 다른 목록을 두지 않는다(ADR-0001, 필요가 확인되기 전에는 나누지 않는다).
 export const ATTACHMENT_ALLOWED_MIME_TYPES = [
   "image/jpeg",
   "image/png",
   "image/webp",
   "image/gif",
   "application/pdf",
+  "application/zip",
+  "application/x-zip-compressed",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/markdown",
+  "text/plain",
 ] as const;
+
+// <input accept>에 그대로 쓰는 문자열 — 허용 목록이 바뀌어도 이 상수 하나만
+// 갱신하면 모든 업로드 폼에 반영된다.
+export const ATTACHMENT_ACCEPT_ATTR = ATTACHMENT_ALLOWED_MIME_TYPES.join(",");
 
 export function isAllowedAttachmentMimeType(mimeType: string): boolean {
   return (ATTACHMENT_ALLOWED_MIME_TYPES as readonly string[]).includes(mimeType);
