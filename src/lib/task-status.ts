@@ -29,3 +29,9 @@ export function availableTaskTransitions(status: TaskStatus): TaskTransitionActi
     TASK_TRANSITIONS[action].from.includes(status),
   );
 }
+
+// 담당자 본인이 책임자/DECISION_ROLES 없이도 직접 할 수 있는 전이. "시작"·
+// "완료"는 본인이 할 일을 스스로 처리하는 것뿐이라 열어 두지만, "취소"(사유가
+// 남는 종료 처리)와 "다시 열기"(완료·취소를 되돌리는 것)는 책임자류의 판단이
+// 필요해 여전히 제외한다(Task 모델 주석 참고).
+export const SELF_SERVICE_TASK_ACTIONS: TaskTransitionAction[] = ["start", "complete"];

@@ -807,9 +807,11 @@ model Contribution {
 // activity/need xor 체크(20260916095244)와 같은 원칙으로 raw SQL CHECK
 // 제약을 둔다(아래 마이그레이션 참고). 담당자는 다른 책임자류 필드
 // (Activity.managerAccountId 등)와 같은 원칙으로 Account를 Prisma 관계가
-// 아니라 문자열로만 참조한다. 지금은 관리 권한을 활동이면 그 책임자
-// (managerAccountId)로, 결정이면 DECISION_ROLES 보유자로 한정한다 — 담당자
-// 본인이 스스로 상태를 바꾸는 것은 범위 밖으로 남겨둔다("아직 없는 것" 참고).
+// 아니라 문자열로만 참조한다. 등록·배정·취소·다시 열기는 활동이면 그
+// 책임자(managerAccountId)로, 결정이면 DECISION_ROLES 보유자로 한정하지만,
+// "시작"·"완료"는 배정된 담당자 본인도 할 수 있다(task-status.ts의
+// SELF_SERVICE_TASK_ACTIONS 참고) — 그 외 전이(취소·다시 열기)는 여전히
+// 책임자/DECISION_ROLES만 할 수 있다.
 model Task {
   id         String    @id @default(uuid())
   displayId  String    @unique
