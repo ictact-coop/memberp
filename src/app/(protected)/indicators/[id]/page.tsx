@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
 import { INDICATOR_ROLES, hasAnyRole } from "@/lib/auth/roles";
 import { INDICATOR_EVIDENCE_LEVEL_BADGE_TONE, INDICATOR_EVIDENCE_LEVEL_LABELS } from "@/lib/indicator-labels";
+import { AUTO_INDICATOR_METRIC_LABELS, PERIOD_INDEPENDENT_AUTO_METRICS } from "@/lib/indicator-auto-metrics";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid: "기간·값·증거 수준을 모두 입력하세요.",
   invalid_period: "종료일은 시작일보다 빠를 수 없습니다.",
   invalid_value: "값을 숫자로 입력하세요.",
+  auto_metric_unavailable: "지금은 이 자동 지표를 계산할 수 없습니다(집계 대상이 없어 분모가 0입니다).",
 };
 
 // 지표 상세 — FR-18. 정의(산식·단위)와 그 정의에 쌓인 측정값 전체를 보여준다.
@@ -45,7 +47,14 @@ export default async function IndicatorDetailPage({
       </h1>
 
       <div className="card">
-        <p style={{ color: "var(--color-text-muted)", margin: 0 }}>{definition.code}</p>
+        <p style={{ color: "var(--color-text-muted)", margin: 0 }}>
+          {definition.code}
+          {definition.autoMetric && (
+            <span className="badge badge-blue" style={{ marginLeft: 8 }}>
+              자동 집계: {AUTO_INDICATOR_METRIC_LABELS[definition.autoMetric]}
+            </span>
+          )}
+        </p>
         <p style={{ margin: "8px 0 0" }}>{definition.formula}</p>
       </div>
 
@@ -82,6 +91,16 @@ export default async function IndicatorDetailPage({
         <>
           <h2 style={{ fontSize: 16, marginTop: 24 }}>측정값 등록</h2>
           <form method="POST" action={`/api/indicators/${definition.id}/measurements/create`} className="card">
+            {definition.autoMetric && (
+              <p className="notice-banner" style={{ marginBottom: 12 }}>
+                이 지표는 자동 계산됩니다 — 기간을 입력하면 시스템이 기존 데이터에서
+                직접 값을 계산해 등록합니다({PERIOD_INDEPENDENT_AUTO_METRICS.has(definition.autoMetric)
+                  ? "다만 이 지표는 기간과 무관하게 항상 '지금' 기준으로 계산됩니다 — 기간은 언제 쟀는지 기록용입니다"
+                  : "증거 수준은 자동으로 '직접 측정·로그'로 기록됩니다"}
+                ).
+              </p>
+            )}
+
             <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
               <div style={{ flex: 1 }}>
                 <label htmlFor="periodStart" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
@@ -109,33 +128,37 @@ export default async function IndicatorDetailPage({
               </div>
             </div>
 
-            <label htmlFor="value" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
-              값({definition.unit})
-            </label>
-            <input
-              id="value"
-              name="value"
-              type="number"
-              step="0.01"
-              required
-              style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
-            />
+            {!definition.autoMetric && (
+              <>
+                <label htmlFor="value" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                  값({definition.unit})
+                </label>
+                <input
+                  id="value"
+                  name="value"
+                  type="number"
+                  step="0.01"
+                  required
+                  style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
+                />
 
-            <label htmlFor="evidenceLevel" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
-              증거 수준
-            </label>
-            <select
-              id="evidenceLevel"
-              name="evidenceLevel"
-              required
-              style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
-            >
-              {Object.entries(INDICATOR_EVIDENCE_LEVEL_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
+                <label htmlFor="evidenceLevel" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                  증거 수준
+                </label>
+                <select
+                  id="evidenceLevel"
+                  name="evidenceLevel"
+                  required
+                  style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
+                >
+                  {Object.entries(INDICATOR_EVIDENCE_LEVEL_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
 
             <label htmlFor="scopeNote" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
               집계 대상(선택)
@@ -158,7 +181,7 @@ export default async function IndicatorDetailPage({
             />
 
             <button type="submit" style={{ padding: "10px 16px", fontSize: 16 }}>
-              측정값 등록
+              {definition.autoMetric ? "자동 계산해서 등록" : "측정값 등록"}
             </button>
           </form>
         </>

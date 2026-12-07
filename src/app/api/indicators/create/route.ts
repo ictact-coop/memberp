@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
+import { AutoIndicatorMetric, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getActiveSession } from "@/lib/auth/session";
 import { INDICATOR_ROLES, hasAnyRole } from "@/lib/auth/roles";
@@ -20,6 +20,7 @@ export async function POST(request: Request) {
   const nameRaw = formData.get("name");
   const formulaRaw = formData.get("formula");
   const unitRaw = formData.get("unit");
+  const autoMetricRaw = formData.get("autoMetric");
 
   if (
     typeof codeRaw !== "string" ||
@@ -34,6 +35,13 @@ export async function POST(request: Request) {
     return NextResponse.redirect(new URL("/indicators/new?error=invalid", request.url));
   }
 
+  const isValidAutoMetric =
+    typeof autoMetricRaw === "string" &&
+    (Object.values(AutoIndicatorMetric) as string[]).includes(autoMetricRaw);
+  if (typeof autoMetricRaw === "string" && autoMetricRaw !== "" && !isValidAutoMetric) {
+    return NextResponse.redirect(new URL("/indicators/new?error=invalid_auto_metric", request.url));
+  }
+
   try {
     await prisma.indicatorDefinition.create({
       data: {
@@ -41,6 +49,7 @@ export async function POST(request: Request) {
         name: nameRaw.trim(),
         formula: formulaRaw.trim(),
         unit: unitRaw.trim(),
+        autoMetric: isValidAutoMetric ? (autoMetricRaw as AutoIndicatorMetric) : null,
         createdBy: active.account.id,
       },
     });

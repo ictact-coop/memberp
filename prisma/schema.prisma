@@ -1029,9 +1029,17 @@ model Allocation {
 // v1.0 §7 "지표·측정: 정의, 산식, 기간, 값, 단위, 증거 수준" / FR-18(R2).
 // 정의(재사용되는 지표 종류 — 분류 관리의 Classification과 비슷한 역할이지만
 // 산식·단위처럼 필드가 더 필요해 별도 모델로 뒀다)와 측정값(어떤 정의의,
-// 특정 기간에 대한 실제 기록)을 분리한다. 자동 집계는 하지 않는다 — 조합이
-// 직접 계산해 수치를 기록하면 시스템은 그 기록을 "정의·산식·생성 시점과
-// 함께"(BR-14) 보존하는 역할만 한다.
+// 특정 기간에 대한 실제 기록)을 분리한다.
+//
+// 자동 집계(지표 자동 집계 라운드, 이 문서 "지표·성과" 절 참고): v1.0 §9가
+// "집계 기준"까지 명시한 9개 초기 지표 중 기존 데이터에서 그대로 계산해낼 수
+// 있는 8개(학습 변화는 사전·사후 짝짓기가 필요해 범위 밖— 별도 라운드)를
+// `autoMetric`에 연결해 두면, 그 정의에 딸린 측정값은 사람이 숫자를 타이핑하는
+// 대신 시스템이 기존 데이터(Contribution·Relationship·Resource 등)에서 직접
+// 계산한다(indicator-auto-metrics.ts). `autoMetric`이 비어 있으면(기존
+// 정의·앞으로 만들 임의의 지표 모두 기본값) 지금까지와 똑같이 수동 입력만
+// 가능하다 — 새 산식이 추가될 때마다 늘려가는 화이트리스트이지, 모든 지표를
+// 자동화하는 게 아니다.
 model IndicatorDefinition {
   id      String  @id @default(uuid())
   code    String  @unique
@@ -1039,6 +1047,8 @@ model IndicatorDefinition {
   formula String // 산식·집계 기준 설명(자유 텍스트)
   unit    String // 예: "명", "시간", "%", "건"
   active  Boolean @default(true)
+
+  autoMetric AutoIndicatorMetric?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1048,6 +1058,18 @@ model IndicatorDefinition {
   measurements IndicatorMeasurement[]
 
   @@map("indicator_definitions")
+}
+
+enum AutoIndicatorMetric {
+  VOLUNTEER_PARTICIPANTS // 자원활동 참여자 수(기간 내 확인된 무급 기여자 중복 제거 인원)
+  VOLUNTEER_MINUTES // 자원활동 시간(확인된 무급 기여시간 합계, 분)
+  MEMBER_PARTICIPATION_RATE // 조합원 참여율(%, 기간 중 자격 유효 조합원 대비 실제 참여자)
+  EXPERTISE_CONTRIBUTION_COUNT // 전문역량 기여 건수(기간 내 확인된 역량 기여 건수)
+  EXPERTISE_CONTRIBUTION_MINUTES // 전문역량 기여 시간(기간 내 확인된 역량 기여 시간 합계, 분)
+  PARTNER_ORGANIZATION_COUNT // 협력단체 수(기간 내 공동 활동이 확인된 단체 중복 제거 수)
+  DELIVERABLE_REUSE_COUNT // 지식 재사용(기간 내 결과물 재사용 사례 등록 건수)
+  AVAILABLE_RESOURCE_COUNT // 자원 가용성(지금 기준 사용 가능 상태 자원 수 — 기간 무관, 항상 현재)
+  CONTRIBUTION_CONCENTRATION_RATE // 운영 집중도(%, 최근 12개월 상위 3인 기여시간 비중 — 기간 무관, 항상 최근 12개월)
 }
 
 // 측정값은 등록 후 고치지 않는다(다른 "확정 실적류" 기록처럼 수정이
