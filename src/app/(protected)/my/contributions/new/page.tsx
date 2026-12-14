@@ -22,6 +22,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   attachment_required: "첨부할 파일을 선택하세요.",
   attachment_too_large: `첨부파일은 ${Math.floor(ATTACHMENT_MAX_SIZE_BYTES / 1024 / 1024)}MB 이하만 가능합니다.`,
   attachment_type: "이미지·PDF·문서(Word/Excel/PowerPoint)·압축(ZIP)·마크다운/텍스트 파일만 첨부할 수 있습니다.",
+  invalid_url: "참조 링크는 한 줄에 하나씩, http(s):// 로 시작하는 주소만 적을 수 있습니다.",
 };
 
 function todayInputValue(date: Date): string {
@@ -70,10 +71,15 @@ export default async function NewContributionPage({
     compensationBasis: "UNCONFIRMED",
     description: "",
     evidenceLevel: "SELF_REPORTED" as ContributionEvidenceLevel,
+    referenceUrls: "",
+    tagIds: [] as string[],
   };
 
   if (id) {
-    const existing = await prisma.contribution.findUnique({ where: { id } });
+    const existing = await prisma.contribution.findUnique({
+      where: { id },
+      include: { classifications: { select: { classificationId: true } } },
+    });
     if (!existing || existing.contributorSubjectId !== subjectId) notFound();
     if (existing.status !== "DRAFT" && existing.status !== "NEEDS_REVISION") {
       redirect("/my/contributions");
@@ -95,9 +101,14 @@ export default async function NewContributionPage({
       compensationBasis: existing.compensationBasis,
       description: existing.description ?? "",
       evidenceLevel: existing.evidenceLevel,
+      referenceUrls: existing.referenceUrls.join("\n"),
+      tagIds: existing.classifications.map((link) => link.classificationId),
     };
   } else if (reviseOf) {
-    const original = await prisma.contribution.findUnique({ where: { id: reviseOf } });
+    const original = await prisma.contribution.findUnique({
+      where: { id: reviseOf },
+      include: { classifications: { select: { classificationId: true } } },
+    });
     if (!original || original.contributorSubjectId !== subjectId || original.status !== "CONFIRMED") {
       notFound();
     }
@@ -118,6 +129,8 @@ export default async function NewContributionPage({
       compensationBasis: original.compensationBasis,
       description: original.description ?? "",
       evidenceLevel: "SELF_REPORTED" as ContributionEvidenceLevel,
+      referenceUrls: original.referenceUrls.join("\n"),
+      tagIds: original.classifications.map((link) => link.classificationId),
     };
   }
 
@@ -132,7 +145,7 @@ export default async function NewContributionPage({
     ? initial.target.slice("activity:".length)
     : null;
 
-  const [activities, needs, tasks, attachments] = await Promise.all([
+  const [activities, needs, tasks, attachments, tagOptions] = await Promise.all([
     prisma.activity.findMany({
       where: { archivedAt: null, supersededByActivityId: null },
       orderBy: { createdAt: "desc" },
@@ -158,6 +171,15 @@ export default async function NewContributionPage({
           orderBy: { uploadedAt: "asc" },
         })
       : Promise.resolve([]),
+    // 편집 체크박스에는 활성 태그 전부에, 이미 이 기여에 붙어 있는데 그사이
+    // 사용 중지된 태그가 있으면 그것도 더해 보여준다(활동 태그와 같은 원칙).
+    prisma.classification.findMany({
+      where: {
+        domain: "CONTRIBUTION_TAG",
+        OR: [{ active: true }, { id: { in: initial.tagIds } }],
+      },
+      orderBy: { label: "asc" },
+    }),
   ]);
   // id로 들어온 이상 위에서 이미 DRAFT/NEEDS_REVISION 상태만 통과시켰으므로
   // (그 외 상태는 위에서 redirect), 여기 도달했다면 항상 첨부를 추가·삭제할 수 있다.
@@ -290,6 +312,38 @@ export default async function NewContributionPage({
             </option>
           ))}
         </select>
+
+        {tagOptions.length > 0 && (
+          <fieldset style={{ border: "1px solid #e0e0e0", padding: 10, marginBottom: 12 }}>
+            <legend style={{ fontSize: 14 }}>태그</legend>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+              {tagOptions.map((option) => (
+                <label key={option.id} style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 4 }}>
+                  <input
+                    type="checkbox"
+                    name="tagIds"
+                    value={option.id}
+                    defaultChecked={initial.tagIds.includes(option.id)}
+                  />
+                  {option.label}
+                  {!option.active && " (사용 중지됨)"}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
+        <label htmlFor="referenceUrls" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+          참조 링크 — 한 줄에 하나씩
+        </label>
+        <textarea
+          id="referenceUrls"
+          name="referenceUrls"
+          rows={3}
+          defaultValue={initial.referenceUrls}
+          placeholder={"https://example.com/문서"}
+          style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 16, boxSizing: "border-box" }}
+        />
 
         <div style={{ display: "flex", gap: 8 }}>
           <button

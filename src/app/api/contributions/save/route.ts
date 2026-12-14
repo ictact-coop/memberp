@@ -14,6 +14,20 @@ function parseTarget(raw: FormDataEntryValue | null): { activityId: string | nul
   return { activityId: null, needId: null };
 }
 
+// 참조 링크 — Activity와 같은 원칙(태그·참조 링크 라운드): 한 줄에 하나씩, http(s)://
+// 로 시작하는 주소만 받고 중복은 제거한다.
+const MAX_REFERENCE_URLS = 20;
+function parseReferenceUrls(raw: FormDataEntryValue | null): string[] | "invalid" {
+  if (typeof raw !== "string") return [];
+  const lines = raw
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.some((line) => !/^https?:\/\//i.test(line))) return "invalid";
+  if (lines.length > MAX_REFERENCE_URLS) return "invalid";
+  return Array.from(new Set(lines));
+}
+
 export async function POST(request: Request) {
   const active = await getActiveSession();
   if (!active) {
@@ -83,6 +97,25 @@ export async function POST(request: Request) {
   const descriptionRaw = formData.get("description");
   const description = typeof descriptionRaw === "string" ? descriptionRaw.trim() : "";
 
+  const referenceUrls = parseReferenceUrls(formData.get("referenceUrls"));
+  if (referenceUrls === "invalid") {
+    return NextResponse.redirect(new URL("/my/contributions/new?error=invalid_url", request.url));
+  }
+
+  // 태그 — 실제로 존재하고 활성 상태인 CONTRIBUTION_TAG 분류만 인정한다
+  // (Activity 분류 태깅 라우트와 같은 원칙).
+  const submittedTagIds = new Set(
+    formData.getAll("tagIds").filter((v): v is string => typeof v === "string"),
+  );
+  const validTags =
+    submittedTagIds.size > 0
+      ? await prisma.classification.findMany({
+          where: { id: { in: Array.from(submittedTagIds) }, domain: "CONTRIBUTION_TAG", active: true },
+          select: { id: true },
+        })
+      : [];
+  const tagIds = validTags.map((tag) => tag.id);
+
   const isSubmit = intent === "submit";
 
   // BR-01: 제출에는 활동 또는 필요 연결이 필요하다. 임시저장은 없어도 된다.
@@ -102,6 +135,7 @@ export async function POST(request: Request) {
     minutes,
     compensationBasis,
     description: description || null,
+    referenceUrls,
   };
 
   const existing = await prisma.contribution.findUnique({ where: { submissionKey } });
@@ -114,13 +148,31 @@ export async function POST(request: Request) {
       // BR-06: 이미 처리된 제출을 다시 눌러도 새 레코드를 만들지 않고 조용히 넘어간다.
       return NextResponse.redirect(new URL("/my/contributions", request.url));
     }
-    await prisma.contribution.update({
-      where: { id: existing.id },
-      data: {
-        ...fields,
-        status: isSubmit ? "SUBMITTED" : existing.status,
-        submittedAt: isSubmit ? new Date() : existing.submittedAt,
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.contribution.update({
+        where: { id: existing.id },
+        data: {
+          ...fields,
+          status: isSubmit ? "SUBMITTED" : existing.status,
+          submittedAt: isSubmit ? new Date() : existing.submittedAt,
+        },
+      });
+      const currentLinks = await tx.contributionClassification.findMany({
+        where: { contributionId: existing.id },
+      });
+      const currentTagIds = new Set(currentLinks.map((link) => link.classificationId));
+      const toAdd = tagIds.filter((tagId) => !currentTagIds.has(tagId));
+      const toRemoveLinkIds = currentLinks
+        .filter((link) => !tagIds.includes(link.classificationId))
+        .map((link) => link.id);
+      if (toRemoveLinkIds.length > 0) {
+        await tx.contributionClassification.deleteMany({ where: { id: { in: toRemoveLinkIds } } });
+      }
+      if (toAdd.length > 0) {
+        await tx.contributionClassification.createMany({
+          data: toAdd.map((classificationId) => ({ contributionId: existing.id, classificationId })),
+        });
+      }
     });
     return NextResponse.redirect(new URL("/my/contributions", request.url));
   }
@@ -136,7 +188,7 @@ export async function POST(request: Request) {
   try {
     await prisma.$transaction(async (tx) => {
       const displayId = await nextDisplayId(tx, "CONT");
-      await tx.contribution.create({
+      const created = await tx.contribution.create({
         data: {
           displayId,
           submissionKey,
@@ -148,6 +200,11 @@ export async function POST(request: Request) {
           submittedAt: isSubmit ? new Date() : null,
         },
       });
+      if (tagIds.length > 0) {
+        await tx.contributionClassification.createMany({
+          data: tagIds.map((classificationId) => ({ contributionId: created.id, classificationId })),
+        });
+      }
     });
   } catch (error) {
     // BR-06/AT-04: 제출 버튼을 거의 동시에 두 번 눌러 두 요청이 모두 "아직 없음"을

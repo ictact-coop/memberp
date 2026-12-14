@@ -45,6 +45,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_evaluation: "평가 시점(사전/사후)을 선택하세요.",
   invalid_score: "점수를 숫자로 입력하세요.",
   duplicate_evaluation: "이미 같은 시점(사전/사후)으로 응답한 참여자입니다.",
+  invalid_url: "참조 링크는 한 줄에 하나씩, http(s):// 로 시작하는 주소만 적을 수 있습니다.",
+  too_many_urls: "참조 링크는 20개까지만 등록할 수 있습니다.",
 };
 
 // 활동 상세 — FR-04, FR-05(참여 신청·배치)
@@ -133,6 +135,20 @@ export default async function ActivityDetailPage({
         where: {
           domain: "ACTIVITY_SERVICE",
           OR: [{ active: true }, { id: { in: currentServiceTags.map((c) => c.id) } }],
+        },
+        orderBy: { label: "asc" },
+      })
+    : [];
+
+  // 활동 태그 — 서비스 분류와 같은 원칙, domain만 다르다(태그·참조 링크 라운드).
+  const currentActivityTags = activity.classifications
+    .map((link) => link.classification)
+    .filter((c) => c.domain === "ACTIVITY_TAG");
+  const activityTagOptions = isManager && !isLocked
+    ? await prisma.classification.findMany({
+        where: {
+          domain: "ACTIVITY_TAG",
+          OR: [{ active: true }, { id: { in: currentActivityTags.map((c) => c.id) } }],
         },
         orderBy: { label: "asc" },
       })
@@ -307,6 +323,7 @@ export default async function ActivityDetailPage({
         )}
         {isManager && !isLocked && (
           <form method="POST" action={`/api/activities/${activity.id}/classify`}>
+            <input type="hidden" name="domain" value="ACTIVITY_SERVICE" />
             {serviceClassificationOptions.length === 0 ? (
               <p style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                 등록된 서비스 분류가 없습니다. 관리자에게 등록을 요청하세요.
@@ -332,6 +349,90 @@ export default async function ActivityDetailPage({
                 분류 저장
               </button>
             )}
+          </form>
+        )}
+      </div>
+
+      <h2 style={{ fontSize: 16, marginTop: 24 }}>태그</h2>
+      <div className="card">
+        {currentActivityTags.length === 0 ? (
+          <p style={{ fontSize: 13, color: "var(--color-text-muted)", margin: 0 }}>
+            아직 붙은 태그가 없습니다.
+          </p>
+        ) : (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: isManager && !isLocked ? 10 : 0 }}>
+            {currentActivityTags.map((tag) => (
+              <span key={tag.id} className="badge badge-gray">
+                {tag.label}
+                {!tag.active && " (사용 중지됨)"}
+              </span>
+            ))}
+          </div>
+        )}
+        {isManager && !isLocked && (
+          <form method="POST" action={`/api/activities/${activity.id}/classify`}>
+            <input type="hidden" name="domain" value="ACTIVITY_TAG" />
+            {activityTagOptions.length === 0 ? (
+              <p style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                등록된 태그가 없습니다. 관리자에게 등록을 요청하세요.
+              </p>
+            ) : (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+                {activityTagOptions.map((option) => (
+                  <label key={option.id} style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 4 }}>
+                    <input
+                      type="checkbox"
+                      name="classificationIds"
+                      value={option.id}
+                      defaultChecked={currentActivityTags.some((tag) => tag.id === option.id)}
+                    />
+                    {option.label}
+                    {!option.active && " (사용 중지됨)"}
+                  </label>
+                ))}
+              </div>
+            )}
+            {activityTagOptions.length > 0 && (
+              <button type="submit" style={{ padding: "6px 12px", fontSize: 13 }}>
+                태그 저장
+              </button>
+            )}
+          </form>
+        )}
+      </div>
+
+      <h2 style={{ fontSize: 16, marginTop: 24 }}>참조 링크</h2>
+      <div className="card">
+        {activity.referenceUrls.length === 0 ? (
+          <p style={{ fontSize: 13, color: "var(--color-text-muted)", margin: 0 }}>
+            아직 등록된 참조 링크가 없습니다.
+          </p>
+        ) : (
+          <ul style={{ margin: "0 0 10px", paddingLeft: 18, fontSize: 13 }}>
+            {activity.referenceUrls.map((url) => (
+              <li key={url}>
+                <a href={url} target="_blank" rel="noopener noreferrer">
+                  {url}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {isManager && !isLocked && (
+          <form method="POST" action={`/api/activities/${activity.id}/reference-links`}>
+            <textarea
+              name="referenceUrls"
+              rows={4}
+              placeholder={"https://example.com/문서\nhttps://example.com/회의록"}
+              defaultValue={activity.referenceUrls.join("\n")}
+              style={{ width: "100%", fontSize: 13, boxSizing: "border-box" }}
+            />
+            <p style={{ fontSize: 12, color: "var(--color-text-muted)", margin: "4px 0 10px" }}>
+              한 줄에 하나씩 http(s):// 로 시작하는 주소를 적으세요.
+            </p>
+            <button type="submit" style={{ padding: "6px 12px", fontSize: 13 }}>
+              참조 링크 저장
+            </button>
           </form>
         )}
       </div>

@@ -28,6 +28,7 @@ export default async function MyContributionsPage() {
       activity: { select: { title: true } },
       need: { select: { title: true } },
       task: { select: { title: true } },
+      classifications: { include: { classification: true } },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -78,6 +79,26 @@ export default async function MyContributionsPage() {
                 <span>{CONTRIBUTION_TYPE_LABELS[contribution.contributionType]}</span>
                 <span>{contribution.minutes != null ? `${contribution.minutes}분` : "시간 미상"}</span>
               </div>
+              {contribution.classifications.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                  {contribution.classifications.map((link) => (
+                    <span key={link.id} className="badge badge-gray">
+                      {link.classification.label}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {contribution.referenceUrls.length > 0 && (
+                <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 12 }}>
+                  {contribution.referenceUrls.map((url) => (
+                    <li key={url}>
+                      <a href={url} target="_blank" rel="noopener noreferrer">
+                        {url}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {contribution.status === "NEEDS_REVISION" && contribution.revisionReason && (
                 <div style={{ fontSize: 12, color: "var(--color-danger)", marginTop: 6 }}>
                   보완 요청: {contribution.revisionReason}
