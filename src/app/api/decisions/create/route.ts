@@ -49,12 +49,22 @@ export async function POST(request: Request) {
     }
   }
 
-  const activityId = typeof activityIdRaw === "string" && activityIdRaw ? activityIdRaw : null;
-  if (activityId) {
-    const activity = await prisma.activity.findUnique({ where: { id: activityId } });
-    if (!activity) {
-      return NextResponse.redirect(new URL("/decisions/new?error=invalid_activity", request.url));
-    }
+  if (typeof activityIdRaw !== "string" || !activityIdRaw) {
+    return NextResponse.redirect(new URL("/decisions/new?error=meeting_required", request.url));
+  }
+  const activityId = activityIdRaw;
+  // 모든 결정은 회의와 연결돼야 한다(회의 분류 라운드) — 폼이 이미 회의로
+  // 분류된 활동만 선택지로 보여주지만, 요청을 조작해 분류 안 된 활동이나
+  // 없는 id를 끼워 넣는 것까지 막으려면 서버에서도 다시 확인해야 한다.
+  const activity = await prisma.activity.findUnique({
+    where: { id: activityId },
+    include: { classifications: { include: { classification: true } } },
+  });
+  const isMeeting = activity?.classifications.some(
+    (link) => link.classification.domain === "ACTIVITY_MEETING",
+  );
+  if (!activity || !isMeeting) {
+    return NextResponse.redirect(new URL("/decisions/new?error=invalid_activity", request.url));
   }
 
   const decision = await prisma.$transaction(async (tx) => {

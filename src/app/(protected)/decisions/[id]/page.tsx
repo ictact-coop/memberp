@@ -87,14 +87,12 @@ export default async function DecisionDetailPage({
             </>
           )}
         </dl>
-        {decision.activity && (
-          <p style={{ fontSize: 13, marginTop: 12, marginBottom: 0 }}>
-            관련 활동:{" "}
-            <Link href={`/activities/${decision.activity.id}`}>
-              {decision.activity.displayId} · {decision.activity.title}
-            </Link>
-          </p>
-        )}
+        <p style={{ fontSize: 13, marginTop: 12, marginBottom: 0 }}>
+          회의:{" "}
+          <Link href={`/activities/${decision.activity.id}`}>
+            {decision.activity.displayId} · {decision.activity.title}
+          </Link>
+        </p>
       </div>
 
       {error && ERROR_MESSAGES[error] && (

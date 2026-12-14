@@ -35,7 +35,7 @@ export async function buildMenuGroups(accountId: string): Promise<MenuGroup[]> {
     {
       title: "회의·업무",
       links: [
-        { href: "/decisions", label: "회의·결정", description: "안건·결정문과 그에 딸린 담당 업무" },
+        { href: "/decisions", label: "회의·결정", description: "회의로 분류된 활동과 그 안건·결정문, 딸린 담당 업무" },
         { href: "/calendar", label: "일정 달력", description: "활동·세부 활동(업무) 일정을 달력으로 보기" },
       ],
     },
