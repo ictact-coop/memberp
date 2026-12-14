@@ -38,6 +38,7 @@ export default async function ReviewInboxPage({
     include: {
       activity: { select: { title: true } },
       need: { select: { title: true } },
+      task: { select: { title: true } },
       contributorSubject: { select: { name: true } },
       attachments: { where: { deletedAt: null } },
     },
@@ -69,6 +70,11 @@ export default async function ReviewInboxPage({
                 {contribution.activity?.title ?? contribution.need?.title} ·{" "}
                 {contribution.contributorSubject.name}
               </div>
+              {contribution.task && (
+                <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                  세부 활동: {contribution.task.title}
+                </div>
+              )}
               <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                 {CONTRIBUTION_TYPE_LABELS[contribution.contributionType]} ·{" "}
                 {contribution.minutes != null ? `${contribution.minutes}분` : "시간 미상"} ·{" "}

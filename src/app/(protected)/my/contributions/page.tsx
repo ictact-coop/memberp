@@ -24,7 +24,11 @@ export default async function MyContributionsPage() {
 
   const contributions = await prisma.contribution.findMany({
     where: { contributorSubjectId: active.account.subjectId },
-    include: { activity: { select: { title: true } }, need: { select: { title: true } } },
+    include: {
+      activity: { select: { title: true } },
+      need: { select: { title: true } },
+      task: { select: { title: true } },
+    },
     orderBy: { createdAt: "desc" },
   });
 
@@ -54,6 +58,11 @@ export default async function MyContributionsPage() {
               <div style={{ fontWeight: 600, margin: "2px 0" }}>
                 {contribution.activity?.title ?? contribution.need?.title ?? "(연결 안 됨)"}
               </div>
+              {contribution.task && (
+                <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+                  세부 활동: {contribution.task.title}
+                </div>
+              )}
               <div
                 style={{
                   display: "flex",

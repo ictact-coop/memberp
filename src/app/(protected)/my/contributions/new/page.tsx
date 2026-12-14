@@ -15,6 +15,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid: "요청을 처리할 수 없습니다. 다시 시도하세요.",
   forbidden: "본인이 작성한 기여만 수정할 수 있습니다.",
   target_required: "제출하려면 활동 또는 상담·수요를 선택해야 합니다.",
+  invalid_task: "선택한 세부 활동(할 일)을 확인할 수 없습니다. 같은 활동의 할 일만 고를 수 있습니다.",
   description_required: "제출하려면 한 일을 입력해야 합니다.",
   invalid_minutes: "시간은 0 이상의 숫자여야 합니다.",
   locked: "제출·확인된 기여에는 첨부파일을 추가·삭제할 수 없습니다.",
@@ -33,10 +34,16 @@ function todayInputValue(date: Date): string {
 export default async function NewContributionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ id?: string; reviseOf?: string; activityId?: string; error?: string }>;
+  searchParams: Promise<{
+    id?: string;
+    reviseOf?: string;
+    activityId?: string;
+    taskId?: string;
+    error?: string;
+  }>;
 }) {
   const active = await requireActiveSession();
-  const { id, reviseOf, activityId, error } = await searchParams;
+  const { id, reviseOf, activityId, taskId: taskIdParam, error } = await searchParams;
 
   if (!active.account.subjectId) {
     return (
@@ -53,8 +60,10 @@ export default async function NewContributionPage({
     contributionId: null as string | null,
     submissionKey: generateToken(),
     revisionOfId: null as string | null,
-    // /my/participation의 "이 활동으로 기록하기" 링크에서 넘어온 경우 미리 선택해둔다.
+    // /my/participation의 "이 활동으로 기록하기", 활동 상세의 "이 업무로
+    // 기록하기" 링크에서 넘어온 경우 미리 선택해둔다.
     target: activityId ? `activity:${activityId}` : "",
+    taskId: taskIdParam ?? (null as string | null),
     performedDate: todayInputValue(new Date()),
     contributionType: "TIME",
     minutes: "",
@@ -79,6 +88,7 @@ export default async function NewContributionPage({
         : existing.needId
           ? `need:${existing.needId}`
           : "",
+      taskId: existing.taskId,
       performedDate: todayInputValue(existing.performedDate),
       contributionType: existing.contributionType,
       minutes: existing.minutes?.toString() ?? "",
@@ -101,6 +111,7 @@ export default async function NewContributionPage({
         : original.needId
           ? `need:${original.needId}`
           : "",
+      taskId: original.taskId,
       performedDate: todayInputValue(original.performedDate),
       contributionType: original.contributionType,
       minutes: original.minutes?.toString() ?? "",
@@ -110,7 +121,18 @@ export default async function NewContributionPage({
     };
   }
 
-  const [activities, needs, attachments] = await Promise.all([
+  // 세부 활동(할 일) 선택지는 활동이 이미 정해졌을 때만 보여준다 — 이 화면은
+  // 전부 서버 렌더링이라(자바스크립트로 활동 선택에 맞춰 할 일 목록을 다시
+  // 불러오는 것이 없다), "활동 또는 상담·수요" 드롭다운에서 방금 고른 값에는
+  // 반응하지 못한다. 대신 활동 상세의 "이 업무로 기록하기"·내 참여의 "이
+  // 활동으로 기록하기" 링크로 들어오거나(둘 다 activityId를 쿼리로 넘긴다),
+  // 이어 작성·정정처럼 이미 활동이 정해진 기록을 열 때만 그 활동의 할 일을
+  // 보여준다.
+  const resolvedActivityId = initial.target.startsWith("activity:")
+    ? initial.target.slice("activity:".length)
+    : null;
+
+  const [activities, needs, tasks, attachments] = await Promise.all([
     prisma.activity.findMany({
       where: { archivedAt: null, supersededByActivityId: null },
       orderBy: { createdAt: "desc" },
@@ -123,6 +145,13 @@ export default async function NewContributionPage({
       take: 50,
       select: { id: true, title: true },
     }),
+    resolvedActivityId
+      ? prisma.task.findMany({
+          where: { activityId: resolvedActivityId, status: { not: "CANCELLED" } },
+          orderBy: { createdAt: "desc" },
+          select: { id: true, title: true },
+        })
+      : Promise.resolve([]),
     initial.contributionId
       ? prisma.attachment.findMany({
           where: { contributionId: initial.contributionId, deletedAt: null },
@@ -173,6 +202,27 @@ export default async function NewContributionPage({
             </option>
           ))}
         </select>
+
+        {resolvedActivityId && tasks.length > 0 && (
+          <>
+            <label htmlFor="taskId" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+              세부 활동(할 일) — 선택
+            </label>
+            <select
+              id="taskId"
+              name="taskId"
+              defaultValue={initial.taskId ?? ""}
+              style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
+            >
+              <option value="">선택 안 함(활동 전체에 대한 기록)</option>
+              {tasks.map((task) => (
+                <option key={task.id} value={task.id}>
+                  {task.title}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
 
         <label htmlFor="performedDate" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
           날짜

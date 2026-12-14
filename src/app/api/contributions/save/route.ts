@@ -35,6 +35,23 @@ export async function POST(request: Request) {
 
   const { activityId, needId } = parseTarget(formData.get("target"));
 
+  // 세부 활동(할 일) 선택 — 그 Task가 실제로 이 기여의 activityId에 속할 때만
+  // 받는다. 폼 자체는 활동이 선택됐을 때만 그 활동의 할 일 목록을 보여주지만,
+  // 요청을 조작해 다른 활동의 taskId를 끼워 넣는 것까지 막으려면 서버에서도
+  // 다시 확인해야 한다.
+  const taskIdRaw = formData.get("taskId");
+  let taskId: string | null = null;
+  if (typeof taskIdRaw === "string" && taskIdRaw) {
+    if (!activityId) {
+      return NextResponse.redirect(new URL("/my/contributions/new?error=invalid_task", request.url));
+    }
+    const task = await prisma.task.findUnique({ where: { id: taskIdRaw } });
+    if (!task || task.activityId !== activityId) {
+      return NextResponse.redirect(new URL("/my/contributions/new?error=invalid_task", request.url));
+    }
+    taskId = task.id;
+  }
+
   const performedDateRaw = formData.get("performedDate");
   const performedDate =
     typeof performedDateRaw === "string" && performedDateRaw ? new Date(performedDateRaw) : new Date();
@@ -79,6 +96,7 @@ export async function POST(request: Request) {
   const fields = {
     activityId,
     needId,
+    taskId,
     performedDate,
     contributionType,
     minutes,

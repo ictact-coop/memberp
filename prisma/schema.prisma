@@ -770,6 +770,15 @@ model Contribution {
   assignmentId String?
   assignment   ActivityAssignment? @relation(fields: [assignmentId], references: [id])
 
+  // 세부 활동(할 일)에 대한 기여 — 책임자가 Task로 적어 둔 "기여할/필요한 일"
+  // 중 어느 것을 한 건지 선택적으로 밝힌다. activityId와 별개 필드로 둔 것은
+  // Task 자체가 활동 또는 결정 중 하나에 속하고(xor), 기여는 활동에만 달 수
+  // 있어 두 상위 개념이 어긋날 수 있기 때문이다 — taskId를 채울 때는 애플리
+  // 케이션이 그 Task.activityId가 이 기여의 activityId와 같은지 검증한다
+  // (세부 활동 기여 라운드).
+  taskId String?
+  task   Task?   @relation(fields: [taskId], references: [id])
+
   performedDate     DateTime
   contributionType  ContributionType
   minutes           Int? // NULL=미상. 0과 구별한다 (v1.0 §7 공통 규칙)
@@ -834,6 +843,8 @@ model Task {
   updatedAt DateTime @updatedAt
   createdBy String?
   updatedBy String?
+
+  contributions Contribution[]
 
   @@index([activityId, status])
   @@index([decisionId, status])
