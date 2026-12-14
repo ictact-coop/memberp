@@ -2013,6 +2013,68 @@ R2 세 번째 조각이자 "회의 → 결정 → 담당 업무 → 이행 확�
   그룹에 "일정 달력"을 추가했다 — 회의·결정과 같은 그룹에 둔 것은 업무
   (Task)가 그 둘 모두에서 나오는 공통 소재라서다.
 
+## 활동·기여 태그·참조 링크 (`ActivityClassification`/`ContributionClassification`, `Activity.referenceUrls`/`Contribution.referenceUrls`)
+
+"활동과 기여에 태그를 붙이고 참조 링크를 쓸 수 있게 해 달라"는 요청. 태그를
+자유 문자열 배열로 만들지 않은 이유는 기획서 자체에 있다 —
+`01-업무지도-사회적회계체계.md`(§5.5 근처)가 "분류와 태그를 정기 정비하고
+자유 태그 남발을 제한"하라고 명시해 뒀다. 그래서 이미 활동 서비스 분류에
+쓰고 있던 `Classification`/`ActivityClassification` 메커니즘(관리자가
+`/admin/classifications`에서 만들고 병합·사용중지할 수 있는 분류표)을
+그대로 확장했다.
+
+- **활동 태그는 새 도메인만 추가하면 됐다**: `Activity`는 이미
+  `ActivityClassification`로 여러 도메인(지금은 `ACTIVITY_SERVICE`)을 동시에
+  달 수 있게 설계돼 있어, `ACTIVITY_TAG` 도메인을 추가하는 것만으로 새
+  스키마 없이 태그를 표현할 수 있었다.
+- **기여 태그는 새 조인 테이블이 필요했다**: `Contribution`에는 분류를 달
+  매개체가 없어 `ContributionClassification`을 `ActivityClassification`과
+  완전히 같은 모양(활동 서비스 분류의 원칙을 기여 쪽으로 그대로 복제)으로
+  새로 추가하고, `CONTRIBUTION_TAG` 도메인을 참조하게 했다.
+- **분류 태깅 라우트를 domain 매개변수로 일반화했다**:
+  `/api/activities/[activityId]/classify`는 원래 `ACTIVITY_SERVICE` 하나만
+  처리하던 라우트였는데, 폼에서 받은 `domain`(허용 목록: `ACTIVITY_SERVICE`,
+  `ACTIVITY_TAG`)에 따라 그 도메인의 링크만 통째로 교체하도록 바꿨다 —
+  체크박스 묶음을 두 번(서비스 분류·태그) 그리는 화면에서 로직을 하나만
+  유지하면 됐다. 기존 서비스 분류 폼에는 되돌아가서 숨은 필드
+  `domain=ACTIVITY_SERVICE`를 추가해야 했다(라우트가 더는 도메인을
+  하드코딩하지 않으므로).
+- **참조 링크는 분류가 아니라 사람이 적는 자유 URL이라 별도 필드로 뒀다**:
+  `Activity.referenceUrls`/`Contribution.referenceUrls`(`String[]`, 기존
+  `Subject.previousNames`·`expertiseTags`와 같은 원칙)에 한 줄에 하나씩
+  적은 URL을 저장한다. `Activity.sourceUrl`(Notion 이전 출처, FR-12)과는
+  성격이 다르다 — `sourceUrl`은 시스템이 "이 기록이 어디서 왔는지"를
+  기록하는 것이고, `referenceUrls`는 사람이 "참고할 자료가 어디 있는지"를
+  직접 적어 두는 것이다. `http(s)://`로 시작하지 않는 줄이 하나라도 있거나
+  20개를 넘으면 전체를 거부하고(부분 저장 없음), 중복은 제거한다. 활동은
+  `/api/activities/[activityId]/reference-links`라는 작은 전용 라우트로(큰
+  활동 수정 폼에 끼워 넣지 않고, 분류 태깅처럼 그 자리에서 바로 저장),
+  기여는 `/api/contributions/save`가 다른 필드와 같은 트랜잭션에서 함께
+  저장한다 — "제출" 전에는 활동·필요 연결이 없어도 임시저장이 되는 것과
+  같은 원칙으로, 참조 링크·태그도 "저장 먼저" 요구 없이 처음부터 입력할 수
+  있다(첨부파일은 실제 파일을 올려야 해서 기존 기여가 먼저 있어야 하는
+  것과 다르다 — 참조 링크·태그는 URL·분류 id만 있으면 되므로 메인 폼
+  제출만으로 끝난다).
+- **기여 태그·참조 링크 권한은 기여 자체의 권한 그대로다**: 새 권한 검사를
+  추가하지 않았다 — `/api/contributions/save`는 이미 제출자 본인(또는
+  처음 작성)만 쓸 수 있고 `DRAFT`/`NEEDS_REVISION` 상태만 고칠 수 있으므로,
+  태그·참조 링크도 자연히 같은 제약을 받는다.
+- **태그는 존재하고 활성 상태인 것만 인정한다**: 활동 쪽은 기존 서비스
+  분류와 같은 검증(제출된 id 중 실제로 그 도메인에 속하고 `active: true`인
+  것만 반영), 기여 쪽도 같은 방식으로 `CONTRIBUTION_TAG` 도메인이 아닌
+  id(예: `ACTIVITY_TAG`의 id)를 끼워 보내면 조용히 무시된다 — 실제로 다른
+  도메인의 분류 id를 보내 반영되지 않음을 확인했다(검증 이력 참고).
+- **화면**: 활동 상세에 "서비스 분류" 절 바로 아래 "태그"·"참조 링크" 절을
+  새로 뒀다(둘 다 책임자만 편집, 종료·취소된 활동은 잠김 — 다른 활동
+  편집과 같은 원칙). 기여 작성 화면(`/my/contributions/new`)에는 메인 폼
+  안에 태그 체크박스(`<fieldset>`)와 참조 링크 textarea를 추가했다. 태그·
+  참조 링크는 내 기여(`/my/contributions`)·담당자 확인함(`/review`)
+  목록에도 배지·링크 목록으로 표시했다. 관리자의 분류 관리 화면
+  (`/admin/classifications`)은 이미 `CLASSIFICATION_DOMAINS` 배열을 순회해
+  도메인별 절을 그리는 구조라, 새 도메인 두 개(`ACTIVITY_TAG`,
+  `CONTRIBUTION_TAG`)를 그 배열에 추가한 것만으로 자동으로 태그 관리
+  화면이 생겼다 — 이 화면 자체는 고치지 않았다.
+
 ## 자원 관리 (`/resources`, FR-21(R3) 구현)
 
 R3의 첫 조각. 재무 정책 결정이 필요한 FR-19·20(계약·청구, 입출금)과 달리,
@@ -3446,3 +3508,26 @@ npm run dev                  # http://localhost:3000
     "이전 달"·"다음 달" 링크의 연도·월이 각각 2026년 11월·2027년
     1월로 정확히 계산됨(연도 경계 포함)을 확인. `npm run lint`,
     `next build` 통과. 검증 후 테스트 데이터 삭제.
+  - 활동·기여 태그·참조 링크(`ActivityClassification`/
+    `ContributionClassification`, `referenceUrls`): 빈 로컬 DB와 똑같이
+    `prisma migrate deploy`로 새 마이그레이션(`activities`/`contributions`
+    의 `referenceUrls` 컬럼, `contribution_classifications` 테이블)이
+    깨끗하게 적용됨을 확인(26/26). 실제 `npm run dev` 서버에 `fetch`로
+    세션 쿠키·Origin 헤더를 실어 확인: 활동 책임자가 `ACTIVITY_TAG`
+    체크박스 2개를 올리면 링크 2건이 생기고, 하나만 남기고 다시 제출하면
+    정확히 1건으로 줄어듦; 같은 활동에 `ACTIVITY_SERVICE` 도메인을 함께
+    저장해도 서로 다른 도메인의 링크가 섞이지 않고 각자 유지됨(일반화한
+    `classify` 라우트의 도메인 분리가 정확함); 책임자가 아닌 계정의 같은
+    요청은 `error=forbidden`으로 거부되고 태그가 바뀌지 않음; 활동 참조
+    링크는 `http(s)://`로 시작하는 줄만 저장되고, `not-a-url` 같은 줄이
+    섞이면 `error=invalid_url`로 전체가 거부되며 기존 값이 그대로
+    유지됨(부분 저장 없음)을 확인. 기여 쪽은 `/api/contributions/save`
+    한 번의 POST로 태그 2개·참조 링크 2개가 생성과 동시에 저장됨을 확인;
+    이어서 수정 제출로 태그 1개·참조 링크 1개로 줄이면 정확히 그만큼만
+    남음(추가분 생성·제거분 삭제가 모두 정확함); `ACTIVITY_TAG` 도메인의
+    분류 id를 기여의 `tagIds`로 끼워 보내면 조용히 무시되어 태그가 0건
+    유지됨(도메인 검증이 교차 적용되지 않음); 잘못된 참조 링크로 제출하면
+    `error=invalid_url`로 거부되고 직전 설명·참조 링크가 변경되지 않음을
+    확인. Playwright로 활동 상세·기여 작성 화면을 스크린샷해 태그
+    체크박스·선택 상태, 참조 링크 목록·textarea가 정확히 표시됨을 확인.
+    `npm run lint`, `next build` 통과. 검증 후 테스트 데이터 삭제.

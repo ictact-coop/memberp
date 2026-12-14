@@ -41,6 +41,7 @@ export default async function ReviewInboxPage({
       task: { select: { title: true } },
       contributorSubject: { select: { name: true } },
       attachments: { where: { deletedAt: null } },
+      classifications: { include: { classification: true } },
     },
     orderBy: { submittedAt: "asc" },
   });
@@ -81,6 +82,26 @@ export default async function ReviewInboxPage({
                 {COMPENSATION_BASIS_LABELS[contribution.compensationBasis]}
               </div>
               <p style={{ margin: "8px 0" }}>{contribution.description}</p>
+              {contribution.classifications.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
+                  {contribution.classifications.map((link) => (
+                    <span key={link.id} className="badge badge-gray">
+                      {link.classification.label}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {contribution.referenceUrls.length > 0 && (
+                <ul style={{ margin: "0 0 6px", paddingLeft: 18, fontSize: 12 }}>
+                  {contribution.referenceUrls.map((url) => (
+                    <li key={url}>
+                      <a href={url} target="_blank" rel="noopener noreferrer">
+                        {url}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {contribution.revisionOfId && (
                 <p style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                   기존 확인 기록의 정정본입니다. 확인하면 이전 값을 대체합니다.
