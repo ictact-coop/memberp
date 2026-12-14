@@ -376,6 +376,16 @@ export default async function ActivityDetailPage({
                         취소 사유: {task.cancelReason}
                       </p>
                     )}
+                    {task.status !== "CANCELLED" && (
+                      <p style={{ fontSize: 13, margin: "6px 0 0" }}>
+                        <Link
+                          href={`/my/contributions/new?activityId=${activity.id}&taskId=${task.id}`}
+                          style={{ fontWeight: 600 }}
+                        >
+                          이 업무로 기록하기 →
+                        </Link>
+                      </p>
+                    )}
                     {allowedActions.length > 0 && (
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
                         {allowedActions.map((transitionAction) => (
