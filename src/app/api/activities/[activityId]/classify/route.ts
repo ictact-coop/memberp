@@ -4,10 +4,11 @@ import { getActiveSession } from "@/lib/auth/session";
 
 // 활동 분류 태깅 — ActivityClassification은 R1 스키마 설계 때부터 있었지만
 // 태그를 붙이는 화면이 없었다. 처음엔 ACTIVITY_SERVICE(서비스 분류) 하나만
-// 썼는데, "활동에 태그를 붙일 수 있게 해 달라"는 요청으로 ACTIVITY_TAG를
-// 추가하면서 domain을 폼에서 받는 범용 라우트로 넓혔다 — 두 체크박스 묶음
-// (서비스 분류·태그)이 같은 메커니즘(ActivityClassification 조인 테이블)을
-// 쓰고 있어서, domain만 갈아 끼우면 로직을 그대로 재사용할 수 있었다.
+// 썼는데, "활동에 태그를 붙일 수 있게 해 달라"는 요청으로 ACTIVITY_TAG를,
+// "활동에 회의 분류를 추가해 달라"는 요청으로 ACTIVITY_MEETING을 추가하면서
+// domain을 폼에서 받는 범용 라우트로 넓혔다 — 체크박스 묶음들(서비스 분류·
+// 태그·회의)이 같은 메커니즘(ActivityClassification 조인 테이블)을 쓰고
+// 있어서, domain만 갈아 끼우면 로직을 그대로 재사용할 수 있었다.
 // 활동 정보 수정과 같은 권한·잠금 규칙을 그대로 쓴다: 그 활동의 책임자만,
 // 종료·취소된 활동은 수정 불가(정정 이력 몫).
 //
@@ -15,8 +16,14 @@ import { getActiveSession } from "@/lib/auth/session";
 // 맞춘다(하나씩 추가·삭제하는 API 여러 개보다 태그 편집 UI에 자연스럽다) —
 // 선택 해제된 태그는 지우고, 새로 선택된 태그만 추가한다. 다른 domain의
 // 링크는 건드리지 않는다.
-const ALLOWED_DOMAINS = ["ACTIVITY_SERVICE", "ACTIVITY_TAG"] as const;
+const ALLOWED_DOMAINS = ["ACTIVITY_SERVICE", "ACTIVITY_TAG", "ACTIVITY_MEETING"] as const;
 type AllowedDomain = (typeof ALLOWED_DOMAINS)[number];
+
+const REASON_BY_DOMAIN: Record<AllowedDomain, string> = {
+  ACTIVITY_SERVICE: "활동 서비스 분류 태그 수정",
+  ACTIVITY_TAG: "활동 태그 수정",
+  ACTIVITY_MEETING: "활동 회의 분류 수정",
+};
 
 export async function POST(
   request: Request,
@@ -97,7 +104,7 @@ export async function POST(
             ...validChoices.filter((c) => toAdd.includes(c.id)).map((c) => c.label),
           ],
         },
-        reason: domain === "ACTIVITY_SERVICE" ? "활동 서비스 분류 태그 수정" : "활동 태그 수정",
+        reason: REASON_BY_DOMAIN[domain],
       },
     });
   });

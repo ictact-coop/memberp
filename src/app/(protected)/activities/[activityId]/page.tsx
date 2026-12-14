@@ -154,6 +154,22 @@ export default async function ActivityDetailPage({
       })
     : [];
 
+  // 회의 분류 — 같은 원칙, domain만 다르다(회의 분류 라운드). 이 domain이 붙은
+  // 활동은 "회의"로 취급돼 회의·결정 화면에 나오고, 새 결정을 등록할 때
+  // 반드시 이 중 하나를 골라야 한다(Decision.activityId 필수화).
+  const currentMeetingTags = activity.classifications
+    .map((link) => link.classification)
+    .filter((c) => c.domain === "ACTIVITY_MEETING");
+  const meetingClassificationOptions = isManager && !isLocked
+    ? await prisma.classification.findMany({
+        where: {
+          domain: "ACTIVITY_MEETING",
+          OR: [{ active: true }, { id: { in: currentMeetingTags.map((c) => c.id) } }],
+        },
+        orderBy: { label: "asc" },
+      })
+    : [];
+
   // 업무 담당자 선택형·표시용 라벨. 선택형은 활성 계정만 보여주고, 표시는
   // (비활성화된 뒤에도 알아볼 수 있게) 이미 배정된 담당자까지 함께 조회한다.
   const assignableAccounts = isManager
@@ -395,6 +411,54 @@ export default async function ActivityDetailPage({
             {activityTagOptions.length > 0 && (
               <button type="submit" style={{ padding: "6px 12px", fontSize: 13 }}>
                 태그 저장
+              </button>
+            )}
+          </form>
+        )}
+      </div>
+
+      <h2 style={{ fontSize: 16, marginTop: 24 }}>회의</h2>
+      <div className="card">
+        {currentMeetingTags.length === 0 ? (
+          <p style={{ fontSize: 13, color: "var(--color-text-muted)", margin: 0 }}>
+            이 활동은 회의로 분류돼 있지 않습니다. 회의로 분류해야 이 활동을 결정의 회의로 고를 수 있습니다.
+          </p>
+        ) : (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: isManager && !isLocked ? 10 : 0 }}>
+            {currentMeetingTags.map((tag) => (
+              <span key={tag.id} className="badge badge-blue">
+                {tag.label}
+                {!tag.active && " (사용 중지됨)"}
+              </span>
+            ))}
+          </div>
+        )}
+        {isManager && !isLocked && (
+          <form method="POST" action={`/api/activities/${activity.id}/classify`}>
+            <input type="hidden" name="domain" value="ACTIVITY_MEETING" />
+            {meetingClassificationOptions.length === 0 ? (
+              <p style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                등록된 회의 분류가 없습니다. 관리자에게 등록을 요청하세요.
+              </p>
+            ) : (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+                {meetingClassificationOptions.map((option) => (
+                  <label key={option.id} style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 4 }}>
+                    <input
+                      type="checkbox"
+                      name="classificationIds"
+                      value={option.id}
+                      defaultChecked={currentMeetingTags.some((tag) => tag.id === option.id)}
+                    />
+                    {option.label}
+                    {!option.active && " (사용 중지됨)"}
+                  </label>
+                ))}
+              </div>
+            )}
+            {meetingClassificationOptions.length > 0 && (
+              <button type="submit" style={{ padding: "6px 12px", fontSize: 13 }}>
+                회의 분류 저장
               </button>
             )}
           </form>
