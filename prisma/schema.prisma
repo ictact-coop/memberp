@@ -248,6 +248,7 @@ enum NotificationType {
   CONTRIBUTION_CONFIRMED
   ASSIGNMENT_CHANGED
   NEED_ASSIGNED
+  POST_COMMENTED
   GENERIC
 }
 
@@ -1011,7 +1012,29 @@ model MemberPost {
   updatedBy  String?
   archivedAt DateTime?
 
+  comments MemberComment[]
+
   @@map("member_posts")
+}
+
+// 공유글 댓글 — FR-30. 점수화·순위 없이 시간순으로만 쌓는 단순한 1단
+// 댓글이다(v1.1 "댓글 점수화 배제" 명시). 삭제는 소프트 삭제(archivedAt)다 —
+// 이 코드베이스 전체가 하드 삭제 없이 상태 전이로만 기록을 남기는 것과
+// 같은 원칙. 작성자 본인이거나 그 글의 게시 권한 보유자(대체 게시자
+// 포함, MemberPost와 같은 ORG_UNIT 범위 권한)만 지울 수 있다.
+model MemberComment {
+  id     String     @id @default(uuid())
+  postId String
+  post   MemberPost @relation(fields: [postId], references: [id])
+
+  authorAccountId String
+  body            String
+
+  createdAt  DateTime  @default(now())
+  archivedAt DateTime?
+  archivedBy String?
+
+  @@map("member_comments")
 }
 
 // v1.0 §7 "자원·변동: 물품·자원, 상태, 대여·반납·수리·폐기" / FR-21(R3).

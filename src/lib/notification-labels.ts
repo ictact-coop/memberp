@@ -7,5 +7,6 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   CONTRIBUTION_CONFIRMED: "기여 확인됨",
   ASSIGNMENT_CHANGED: "참여 배정 변경",
   NEED_ASSIGNED: "상담·수요 배정",
+  POST_COMMENTED: "공유글 댓글",
   GENERIC: "알림",
 };

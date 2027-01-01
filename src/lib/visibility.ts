@@ -162,3 +162,39 @@ export async function memberPostVisibilityWhere(accountId: string): Promise<Pris
     ],
   };
 }
+
+// 활동단위(Subject, type=ORG_UNIT) — FR-29. `Subject.visibility`는 R1부터
+// 있었지만(FR-25 2단계 문서가 "Subject 자체를 직접 열람하는 화면이 없어
+// 급하지 않다"고 남겨 둔 바로 그 필드다), 이번에 처음으로 일반 조합원이
+// 직접 열람하는 화면(`/org-units`)이 생겨 실제로 거른다. 등급별 허용
+// 범위는 MemberPost와 같은 모양이다: MEMBER는 누구나; 그 단위 담당자
+// (`responsibleAccountId`)·게시 권한 보유자(대체 게시자 포함, ORG_UNIT
+// 범위 PermissionGrant)는 자기 단위를 항상; 운영 역할은 전체.
+export async function orgUnitVisibilityWhere(accountId: string): Promise<Prisma.SubjectWhereInput> {
+  const roles = await getActiveRoles(accountId);
+  if (roles.some((role) => ACTIVITY_OPERATIONS_ROLES.includes(role))) {
+    return {};
+  }
+
+  const now = new Date();
+  const grants = await prisma.permissionGrant.findMany({
+    where: {
+      accountId,
+      scopeType: "ORG_UNIT",
+      startDate: { lte: now },
+      OR: [{ endDate: null }, { endDate: { gte: now } }],
+    },
+    select: { scopeId: true },
+  });
+  const publishableOrgUnitIds = Array.from(
+    new Set(grants.map((grant) => grant.scopeId).filter((id): id is string => id !== null)),
+  );
+
+  return {
+    OR: [
+      { visibility: "MEMBER" },
+      { responsibleAccountId: accountId },
+      ...(publishableOrgUnitIds.length > 0 ? [{ id: { in: publishableOrgUnitIds } }] : []),
+    ],
+  };
+}

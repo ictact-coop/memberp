@@ -12,6 +12,7 @@ function relatedLink(type: string | null, id: string | null): string | null {
   if (type === "Activity") return `/activities/${id}`;
   if (type === "Need") return `/needs/${id}`;
   if (type === "Contribution") return `/my/contributions/new?id=${id}`;
+  if (type === "MemberPost") return `/posts/${id}`;
   return null;
 }
 
@@ -33,7 +34,7 @@ export default async function MyNotificationsPage() {
     <section>
       <h1 style={{ fontSize: 20, marginBottom: 4 }}>알림</h1>
       <p style={{ color: "var(--color-text-muted)", fontSize: 13, marginTop: 0 }}>
-        보완 요청·기여 확인·참여 배정 변경·상담·수요 배정 소식을 모아 봅니다.
+        보완 요청·기여 확인·참여 배정 변경·상담·수요 배정·공유글 댓글 소식을 모아 봅니다.
       </p>
 
       {unreadCount > 0 && (

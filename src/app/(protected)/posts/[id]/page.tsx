@@ -19,7 +19,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   forbidden: "그 단위에 게시 권한이 있는 사람만 처리할 수 있습니다.",
   locked: "철회된 글은 더 처리할 수 없습니다.",
   invalid_transition: "지금 상태에서는 그 처리를 할 수 없습니다.",
+  invalid_comment: "댓글 내용을 입력하세요.",
 };
+
+function formatDateTime(date: Date): string {
+  return date.toISOString().slice(0, 16).replace("T", " ");
+}
 
 // 공유글 상세 — FR-27. 게시·철회 처리를 여기서 한다(편집은
 // /posts/[id]/edit).
@@ -49,6 +54,20 @@ export default async function PostDetailPage({
   const isAuthor = post.authorAccountId === active.account.id;
   const canManage = isAuthor || (await canPublishForOrgUnit(active.account.id, post.organizationSubjectId));
 
+  const comments = await prisma.memberComment.findMany({
+    where: { postId: post.id, archivedAt: null },
+    orderBy: { createdAt: "asc" },
+  });
+  const commentAuthorIds = Array.from(new Set(comments.map((c) => c.authorAccountId)));
+  const commentAuthors = await prisma.account.findMany({
+    where: { id: { in: commentAuthorIds } },
+    select: { id: true, email: true, subject: { select: { name: true } } },
+  });
+  const authorNameById = new Map(
+    commentAuthors.map((a) => [a.id, a.subject?.name ?? a.email ?? "알 수 없음"]),
+  );
+  const canModerateComments = await canPublishForOrgUnit(active.account.id, post.organizationSubjectId);
+
   return (
     <section>
       <p style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
@@ -74,7 +93,8 @@ export default async function PostDetailPage({
         </div>
 
         <p style={{ color: "var(--color-text-muted)", margin: "0 0 10px", fontSize: 13 }}>
-          {post.displayId} · {post.organizationSubject.name}
+          {post.displayId} ·{" "}
+          <Link href={`/org-units/${post.organizationSubject.id}`}>{post.organizationSubject.name}</Link>
           {post.occurredAt && ` · 실제 발생일 ${post.occurredAt.toISOString().slice(0, 10)}`}
           {post.startsAt &&
             ` · 일정 ${post.startsAt.toISOString().slice(0, 10)}${
@@ -145,6 +165,48 @@ export default async function PostDetailPage({
           </div>
         </>
       )}
+
+      <h2 style={{ fontSize: 16, marginTop: 20 }}>댓글 ({comments.length})</h2>
+      {comments.length === 0 ? (
+        <p className="card" style={{ color: "var(--color-text-muted)" }}>
+          아직 댓글이 없습니다.
+        </p>
+      ) : (
+        <ul className="card-list">
+          {comments.map((comment) => (
+            <li key={comment.id} className="card">
+              <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                {authorNameById.get(comment.authorAccountId) ?? "알 수 없음"} ·{" "}
+                {formatDateTime(comment.createdAt)}
+              </div>
+              <p style={{ whiteSpace: "pre-wrap", margin: "4px 0 0" }}>{comment.body}</p>
+              {(comment.authorAccountId === active.account.id || canModerateComments) && (
+                <form method="POST" action={`/api/comments/${comment.id}/delete`} style={{ marginTop: 6 }}>
+                  <button type="submit" className="btn-outline" style={{ fontSize: 12, padding: "4px 10px" }}>
+                    삭제
+                  </button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <form method="POST" action={`/api/posts/${post.id}/comments/create`} className="card" style={{ marginTop: 12 }}>
+        <label htmlFor="body" style={{ display: "block", fontSize: 13, marginBottom: 4 }}>
+          댓글 작성
+        </label>
+        <textarea
+          id="body"
+          name="body"
+          rows={3}
+          required
+          style={{ width: "100%", padding: 8, fontSize: 14, marginBottom: 8 }}
+        />
+        <button type="submit" style={{ padding: "8px 14px", fontSize: 14 }}>
+          댓글 등록
+        </button>
+      </form>
     </section>
   );
 }
