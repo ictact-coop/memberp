@@ -5,6 +5,7 @@ import { requireActiveSession } from "@/lib/auth/session";
 import { DELIVERABLE_ROLES, hasAnyRole } from "@/lib/auth/roles";
 import { VISIBILITY_LABELS } from "@/lib/activity-labels";
 import { ATTACHMENT_ACCEPT_ATTR, ATTACHMENT_MAX_SIZE_BYTES } from "@/lib/attachment-storage";
+import { deliverableVisibilityWhere } from "@/lib/visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -34,8 +35,11 @@ export default async function DeliverableDetailPage({
   const { id } = await params;
   const { error } = await searchParams;
 
-  const deliverable = await prisma.deliverable.findUnique({
-    where: { id },
+  // FR-25(가시성 필터 적용 라운드): 활동·상담 상세와 같은 원칙 — 허용되지
+  // 않으면 존재를 드러내지 않도록 404와 구분 없이 처리한다.
+  const visibilityWhere = await deliverableVisibilityWhere(active.account.id);
+  const deliverable = await prisma.deliverable.findFirst({
+    where: { id, ...visibilityWhere },
     include: {
       typeClassification: { select: { label: true } },
       authorSubject: { select: { id: true, displayId: true, name: true } },

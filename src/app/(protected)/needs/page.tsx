@@ -3,16 +3,20 @@ import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
 import { ACTIVITY_OPERATIONS_ROLES, hasAnyRole } from "@/lib/auth/roles";
 import { NEED_STATUS_BADGE_TONE, NEED_STATUS_LABELS } from "@/lib/need-labels";
+import { needVisibilityWhere } from "@/lib/visibility";
 
 export const dynamic = "force-dynamic";
 
-// 상담·수요 = "우리 조합" — FR-08. 활동 목록(/activities)과 같은 원칙: 목록은
-// 로그인한 누구나 볼 수 있고, 접수(등록)는 활동 운영 역할을 가진 계정만 할 수 있다.
+// 상담·수요 = "우리 조합" — FR-08 + FR-25(가시성 필터 적용 라운드). 활동
+// 목록(/activities)과 같은 원칙: 목록은 로그인한 누구나 볼 수 있고, 접수
+// (등록)는 활동 운영 역할을 가진 계정만 할 수 있다. `needVisibilityWhere`로
+// 실제 visibility 등급에 따른 필터를 건다.
 export default async function NeedsPage() {
   const active = await requireActiveSession();
+  const visibilityWhere = await needVisibilityWhere(active.account.id);
   const [needs, canCreate] = await Promise.all([
     prisma.need.findMany({
-      where: { archivedAt: null },
+      where: { archivedAt: null, ...visibilityWhere },
       orderBy: { createdAt: "desc" },
       take: 30,
     }),
