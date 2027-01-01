@@ -3,11 +3,32 @@ import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
 import { DECISION_ROLES, FINANCE_ROLES, RESOURCE_ROLES, canAccessReviewInbox, hasAnyRole } from "@/lib/auth/roles";
 import { ASSIGNMENT_STATUS_BADGE_TONE, ASSIGNMENT_STATUS_LABELS } from "@/lib/assignment-labels";
+import { ACTIVITY_STATUS_BADGE_TONE, ACTIVITY_STATUS_LABELS } from "@/lib/activity-labels";
+import { activityVisibilityWhere } from "@/lib/visibility";
 
 export const dynamic = "force-dynamic";
 
-// 내 홈 — v1.0 §6 "참여 중인 활동, 기록하기, 보완 요청, 최근 확인 결과"를 모아
-// 보여준다. 안 읽은 알림(FR-10)이 있으면 맨 위에 배너로 알린다.
+// 홈 — FR-26(공통 홈·최근 소식, v1.1 개발계획서). "직접 참여 신청·기여
+// 입력"보다 "조합 전체에 무슨 일이 있는지 알게 되는 것"을 첫 화면의 우선
+// 순위로 둔다는 요청에 따라, 이 화면 위쪽은 로그인한 조합원 누구나 보는
+// 공통 영역("이번 주 조합 일정"·"최근 조합 소식")이고, 아래쪽이 기존
+// v1.0 §6 "참여 중인 활동, 기록하기, 보완 요청, 최근 확인 결과"를 모은
+// 개인 영역("나의 활동")이다 — v1.1이 "개인 홈 기능 보존"을 명시했기 때문에
+// 들어낸 게 아니라 아래로 내린 것이다.
+//
+// 아직 MemberPost(FR-27, 조합원이 직접 쓰는 소식 게시물) 모델이 없어,
+// "최근 조합 소식"은 실제로 존재하는 데이터(활동·회의·결정)를 그대로
+// 최신순으로 모아 보여주는 것으로 좁혔다 — 기획서 3.2절이 그리는 "유형·
+// 활동단위·요약·댓글 수" 카드는 FR-27이 생긴 뒤에야 제대로 만들 수 있다.
+// 활동은 가시성 필터(FR-25, `activityVisibilityWhere`)를 그대로 적용해
+// 권한 밖 활동이 새지 않게 한다 — 회의·결정은 아직 Decision에 visibility
+// 필드 자체가 없어(FR-25 2단계 문서의 "남겨 둔 범위" 참고) `/decisions`
+// 목록과 같은 원칙으로 전부 보여준다.
+//
+// subjectId가 없는 계정(아직 사람 정보가 연결되지 않은 신규 계정 등)도
+// 공통 영역은 그대로 봐야 한다는 게 FR-26의 핵심("신규/일반 조합원이
+// 로그인 후 최근 일정·활동을 바로 발견") — 예전엔 subjectId가 없으면
+// 화면 전체를 에러로 막아버렸지만, 이제는 "나의 활동" 절만 좁혀서 막는다.
 //
 // 역할별 화면 커스터마이징(v0.1 §4.2/4.5): 조합원 기본 구성은 누구나 똑같이
 // 보되, 담당자 확인 자격(canAccessReviewInbox — 역할이 있거나 실제 담당 활동·
@@ -16,6 +37,7 @@ export const dynamic = "force-dynamic";
 // 그리는 사업 책임자·사무국 홈의 전체 구성(예산·청구·성과 탭 등)은 계약·청구·
 // 지표 같은 R2 데이터 모델이 아직 없어 그대로 옮기지 못했고, 이미 있는 화면
 // (/review, /admin/invitations, /needs)으로 이어주는 요약 카드로 좁혔다.
+// 이 항목들은 accountId만으로 조회돼 subjectId 유무와 무관하다.
 //
 // 처음 방문한 사람을 위한 안내: 참여 중인 활동·보완 요청·확인된 기여가 전부
 // 0건이면("아직 아무 발자취가 없는" 사람 — 신규 초대 수락 직후가 전형적인
@@ -26,19 +48,71 @@ export const dynamic = "force-dynamic";
 // 보기" 한 줄 링크만 계속 남는다.
 export default async function HomePage() {
   const active = await requireActiveSession();
-
-  if (!active.account.subjectId) {
-    return (
-      <section>
-        <h1 style={{ fontSize: 20 }}>내 홈</h1>
-        <p style={{ color: "var(--color-danger)" }}>
-          계정에 연결된 사람 정보가 없습니다. 사무국에 문의하세요.
-        </p>
-      </section>
-    );
-  }
-  const subjectId = active.account.subjectId;
   const accountId = active.account.id;
+  const subjectId = active.account.subjectId;
+
+  // --- 공통 홈(FR-26): subjectId 없이도 전부 조회 가능 ---
+  const now = new Date();
+  const dayOfWeek = now.getUTCDay(); // 0=일 ~ 6=토
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const weekStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + diffToMonday));
+  const weekEnd = new Date(Date.UTC(weekStart.getUTCFullYear(), weekStart.getUTCMonth(), weekStart.getUTCDate() + 7));
+
+  const homeActivityVisibility = await activityVisibilityWhere(accountId);
+
+  const [thisWeekActivities, recentActivities, recentDecisions] = await Promise.all([
+    prisma.activity.findMany({
+      where: {
+        archivedAt: null,
+        supersededByActivityId: null,
+        AND: [
+          {
+            OR: [
+              { plannedStartDate: { lt: weekEnd }, plannedEndDate: { gte: weekStart } },
+              { plannedStartDate: { gte: weekStart, lt: weekEnd } },
+            ],
+          },
+          homeActivityVisibility,
+        ],
+      },
+      select: { id: true, title: true, status: true, plannedStartDate: true, plannedEndDate: true },
+      orderBy: { plannedStartDate: "asc" },
+      take: 10,
+    }),
+    prisma.activity.findMany({
+      where: { archivedAt: null, supersededByActivityId: null, ...homeActivityVisibility },
+      select: { id: true, title: true, status: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 6,
+    }),
+    prisma.decision.findMany({
+      where: { archivedAt: null },
+      include: { decisionBodySubject: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 4,
+    }),
+  ]);
+
+  const recentFeed = [
+    ...recentActivities.map((a) => ({
+      id: `activity-${a.id}`,
+      kind: "활동" as const,
+      title: a.title,
+      href: `/activities/${a.id}`,
+      meta: ACTIVITY_STATUS_LABELS[a.status],
+      at: a.createdAt,
+    })),
+    ...recentDecisions.map((d) => ({
+      id: `decision-${d.id}`,
+      kind: "회의·결정" as const,
+      title: d.agenda,
+      href: `/decisions/${d.id}`,
+      meta: d.decisionBodySubject?.name ?? "",
+      at: d.createdAt,
+    })),
+  ]
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .slice(0, 8);
 
   const [isReviewer, isAdmin, isDecisionManager, isResourceManager, isFinance] = await Promise.all([
     canAccessReviewInbox(accountId),
@@ -64,22 +138,28 @@ export default async function HomePage() {
     unreconciledTransactions,
   ] = await Promise.all([
     prisma.notification.count({ where: { accountId, status: { not: "READ" } } }),
-    prisma.activityAssignment.findMany({
-      where: { subjectId, status: { in: ["ACCEPTED", "IN_PROGRESS"] } },
-      include: { activity: { select: { id: true, displayId: true, title: true } } },
-      orderBy: { updatedAt: "desc" },
-    }),
-    prisma.contribution.findMany({
-      where: { contributorSubjectId: subjectId, status: "NEEDS_REVISION" },
-      include: { activity: { select: { title: true } }, need: { select: { title: true } } },
-      orderBy: { updatedAt: "desc" },
-    }),
-    prisma.contribution.findMany({
-      where: { contributorSubjectId: subjectId, status: "CONFIRMED" },
-      include: { activity: { select: { title: true } }, need: { select: { title: true } } },
-      orderBy: { confirmedAt: "desc" },
-      take: 5,
-    }),
+    subjectId
+      ? prisma.activityAssignment.findMany({
+          where: { subjectId, status: { in: ["ACCEPTED", "IN_PROGRESS"] } },
+          include: { activity: { select: { id: true, displayId: true, title: true } } },
+          orderBy: { updatedAt: "desc" },
+        })
+      : Promise.resolve([]),
+    subjectId
+      ? prisma.contribution.findMany({
+          where: { contributorSubjectId: subjectId, status: "NEEDS_REVISION" },
+          include: { activity: { select: { title: true } }, need: { select: { title: true } } },
+          orderBy: { updatedAt: "desc" },
+        })
+      : Promise.resolve([]),
+    subjectId
+      ? prisma.contribution.findMany({
+          where: { contributorSubjectId: subjectId, status: "CONFIRMED" },
+          include: { activity: { select: { title: true } }, need: { select: { title: true } } },
+          orderBy: { confirmedAt: "desc" },
+          take: 5,
+        })
+      : Promise.resolve([]),
     isReviewer
       ? prisma.contribution.count({
           where: {
@@ -110,17 +190,93 @@ export default async function HomePage() {
     isFinance ? prisma.transaction.count({ where: { reconciledAt: null } }) : Promise.resolve(0),
   ]);
 
+  const todayLabel = now.toISOString().slice(0, 10);
+
   return (
     <section>
-      <h1 style={{ fontSize: 20, marginBottom: 4 }}>내 홈</h1>
+      <h1 style={{ fontSize: 20, marginBottom: 4 }}>홈</h1>
       <p style={{ color: "var(--color-text-muted)", fontSize: 13, marginTop: 0 }}>
-        참여 중인 활동과 기여 현황을 모아 봅니다.
+        {todayLabel} · 조합 전체의 최근 일정과 소식을 먼저 보여줍니다.
       </p>
 
       {unreadNotificationCount > 0 && (
         <p className="notice-banner">
           새 알림이 {unreadNotificationCount}건 있습니다.{" "}
           <Link href="/my/notifications">확인하기 →</Link>
+        </p>
+      )}
+
+      <h2 style={{ fontSize: 16, marginTop: 20 }}>이번 주 조합 일정</h2>
+      {thisWeekActivities.length === 0 ? (
+        <p className="card" style={{ color: "var(--color-text-muted)", fontSize: 13 }}>
+          이번 주로 예정된 활동이 없습니다.{" "}
+          <Link href="/calendar" style={{ fontWeight: 600 }}>
+            일정 달력 보기 →
+          </Link>
+        </p>
+      ) : (
+        <ul className="card-list">
+          {thisWeekActivities.map((a) => (
+            <li key={a.id} className="card">
+              <div style={{ fontWeight: 600 }}>
+                <Link href={`/activities/${a.id}`}>{a.title}</Link>
+              </div>
+              <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 4 }}>
+                {(a.plannedStartDate ?? a.plannedEndDate)?.toISOString().slice(0, 10)}
+                {" · "}
+                <span className={`badge ${ACTIVITY_STATUS_BADGE_TONE[a.status]}`}>
+                  {ACTIVITY_STATUS_LABELS[a.status]}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p style={{ fontSize: 13, marginTop: 4 }}>
+        <Link href="/calendar" style={{ fontWeight: 600 }}>
+          일정 달력 전체 보기 →
+        </Link>
+      </p>
+
+      <h2 style={{ fontSize: 16, marginTop: 20 }}>최근 조합 소식</h2>
+      {recentFeed.length === 0 ? (
+        <p className="card" style={{ color: "var(--color-text-muted)", fontSize: 13 }}>
+          아직 등록된 활동·회의·결정이 없습니다.
+        </p>
+      ) : (
+        <ul className="card-list">
+          {recentFeed.map((item) => (
+            <li key={item.id} className="card">
+              <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                {item.at.toISOString().slice(0, 10)} · {item.kind}
+              </div>
+              <div style={{ fontWeight: 600, margin: "2px 0" }}>
+                <Link href={item.href}>{item.title}</Link>
+              </div>
+              {item.meta && (
+                <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>{item.meta}</div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <p style={{ fontSize: 13, marginTop: 16 }}>
+        <Link href="/menu" style={{ fontWeight: 600 }}>
+          전체 메뉴 보기 →
+        </Link>
+      </p>
+
+      <p style={{ fontSize: 13 }}>
+        <Link href="/social-assets" style={{ fontWeight: 600 }}>
+          사회적 자산 현황 보기 →
+        </Link>
+      </p>
+
+      <h2 style={{ fontSize: 16, marginTop: 24 }}>나의 활동</h2>
+      {!subjectId && (
+        <p className="card" style={{ color: "var(--color-danger)", fontSize: 13 }}>
+          계정에 연결된 사람 정보가 없어 개인 참여·기여 현황을 볼 수 없습니다. 사무국에 문의하세요.
         </p>
       )}
 
@@ -137,18 +293,6 @@ export default async function HomePage() {
           </Link>
         </div>
       )}
-
-      <p style={{ fontSize: 13 }}>
-        <Link href="/menu" style={{ fontWeight: 600 }}>
-          전체 메뉴 보기 →
-        </Link>
-      </p>
-
-      <p style={{ fontSize: 13 }}>
-        <Link href="/social-assets" style={{ fontWeight: 600 }}>
-          사회적 자산 현황 보기 →
-        </Link>
-      </p>
 
       <p>
         <Link href="/my/contributions/new" className="btn-link">
