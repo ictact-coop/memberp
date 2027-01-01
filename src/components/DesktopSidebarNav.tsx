@@ -20,7 +20,7 @@ export function DesktopSidebarNav({ groups }: { groups: MenuGroup[] }) {
               fontSize: 11,
               fontWeight: 700,
               letterSpacing: "0.02em",
-              color: "rgba(255,255,255,0.5)",
+              color: "var(--color-text-faint)",
               textTransform: "uppercase",
               margin: "0 0 6px",
             }}
@@ -42,8 +42,8 @@ export function DesktopSidebarNav({ groups }: { groups: MenuGroup[] }) {
                   fontSize: 14,
                   textDecoration: "none",
                   fontWeight: active ? 700 : 500,
-                  color: active ? "var(--color-accent)" : "rgba(255,255,255,0.85)",
-                  background: active ? "rgba(255,255,255,0.08)" : "transparent",
+                  color: active ? "var(--color-primary)" : "#59675f",
+                  background: active ? "var(--color-accent)" : "transparent",
                 }}
               >
                 {link.label}

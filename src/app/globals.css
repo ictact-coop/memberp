@@ -1,34 +1,38 @@
 :root {
   color-scheme: light;
 
-  /* 공동체IT 운영허브 디자인 컨셉 참고 — 짙은 숲색 + 라임 포인트 + 따뜻한 크림 배경 */
-  --color-bg: #f3f2ec;
+  /* 조합원 화면 와이어프레임 시안의 팔레트를 그대로 들여온다 — 짙은 숲색
+     글자 + 초록 포인트 + 따뜻한 크림 배경, 어두운 패널 없이 전체가 밝은
+     톤이다(사이드바·바텀 내비게이션도 더는 어두운 패널이 아니다). */
+  --color-bg: #f4f5f0;
   --color-surface: #ffffff;
-  --color-primary: #1c2e22;
-  --color-primary-hover: #142019;
-  --color-accent: #d7e56a;
-  --color-text: #1a1f1a;
-  --color-text-muted: #6f7368;
-  --color-text-faint: #9a9d90;
-  --color-border: #e6e3d8;
+  --color-primary: #226548;
+  --color-primary-hover: #184a34;
+  --color-accent: #e7f1e9;
+  --color-text: #232e29;
+  --color-text-muted: #68756d;
+  --color-text-faint: #97a49c;
+  --color-border: #e2e6df;
   --color-danger: #c0392b;
   --color-danger-bg: #fbe9e6;
 
-  --badge-green-bg: #e3f1e1;
-  --badge-green-text: #276b3d;
-  --badge-blue-bg: #e7edfb;
-  --badge-blue-text: #2953b0;
+  --badge-green-bg: #e7f1e9;
+  --badge-green-text: #226548;
+  --badge-blue-bg: #e9eef8;
+  --badge-blue-text: #4e668e;
   --badge-red-bg: #fbe4e0;
   --badge-red-text: #b8402c;
-  --badge-yellow-bg: #faf1d6;
-  --badge-yellow-text: #8a6d1d;
-  --badge-gray-bg: #ececE5;
-  --badge-gray-text: #6f7368;
+  --badge-yellow-bg: #f5eee2;
+  --badge-yellow-text: #896a36;
+  --badge-gray-bg: #ecefe9;
+  --badge-gray-text: #536549;
+  --badge-purple-bg: #efe9f5;
+  --badge-purple-text: #715389;
 
   --radius-card: 16px;
   --radius-control: 10px;
   --radius-pill: 999px;
-  --shadow-card: 0 1px 2px rgba(28, 46, 34, 0.06), 0 8px 20px rgba(28, 46, 34, 0.05);
+  --shadow-card: 0 8px 30px rgba(32, 53, 42, 0.05);
 }
 
 * {
@@ -99,7 +103,8 @@ main {
     bottom: 0;
     width: 232px;
     padding: 24px 20px;
-    background: var(--color-primary);
+    background: #fbfcfa;
+    border-right: 1px solid var(--color-border);
     overflow-y: auto;
   }
 }
@@ -261,6 +266,11 @@ label {
   color: var(--badge-gray-text);
 }
 
+.badge-purple {
+  background: var(--badge-purple-bg);
+  color: var(--badge-purple-text);
+}
+
 /* 안내 배너 — 마감 임박 등 눈에 띄어야 하는 한 줄 알림. */
 .notice-banner {
   background: var(--badge-yellow-bg);
@@ -275,6 +285,22 @@ label {
   text-decoration: underline;
 }
 
+/* 공지(MemberPost, kind=NOTICE) 배너 — 마감 임박 같은 경고성
+   .notice-banner(호박색)과 달리, 와이어프레임의 "공지" 배너를 그대로
+   옮긴 차분한 초록 톤이다. */
+.notice-info {
+  background: #edf3ec;
+  border: 1px solid #dbe7dc;
+  border-radius: var(--radius-control);
+  padding: 12px 14px;
+  font-size: 13px;
+}
+
+.notice-info a {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
 .brand-mark {
   display: inline-flex;
   align-items: center;
@@ -282,8 +308,8 @@ label {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: var(--color-accent);
-  color: var(--color-primary);
+  background: var(--color-primary);
+  color: #ffffff;
   font-weight: 800;
   font-size: 13px;
   flex-shrink: 0;

@@ -20,8 +20,8 @@ export async function DesktopSidebar({ accountId }: { accountId: string }) {
       >
         <span className="brand-mark">IT</span>
         <div style={{ lineHeight: 1.2 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: "#fff" }}>공동체IT</div>
-          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.6)" }}>운영허브</div>
+          <div style={{ fontSize: 14, fontWeight: 700, color: "var(--color-text)" }}>공동체IT</div>
+          <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>운영허브</div>
         </div>
       </Link>
       <DesktopSidebarNav groups={groups} />
