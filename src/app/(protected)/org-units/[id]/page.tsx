@@ -65,48 +65,66 @@ export default async function OrgUnitDetailPage({ params }: { params: Promise<{ 
         {orgUnit.expertiseTags.length > 0 && ` · ${orgUnit.expertiseTags.join(", ")}`}
       </p>
 
-      <h2 style={{ fontSize: 16, marginTop: 20 }}>소식</h2>
-      {posts.length === 0 ? (
-        <p className="card" style={{ color: "var(--color-text-muted)" }}>
-          아직 공유된 소식이 없습니다.
-        </p>
-      ) : (
-        <ul className="card-list">
-          {posts.map((post) => (
-            <li key={post.id} className="card">
-              <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
-                {POST_KIND_LABELS[post.kind]}
+      <div className="two-col" style={{ marginTop: 16 }}>
+        <div className="stack">
+          <section className="card">
+            <h2 style={{ fontSize: 16, margin: "0 0 4px" }}>소식</h2>
+            {posts.length === 0 ? (
+              <p style={{ color: "var(--color-text-muted)", fontSize: 13 }}>아직 공유된 소식이 없습니다.</p>
+            ) : (
+              <div className="post-list">
+                {posts.map((post) => (
+                  <Link key={post.id} href={`/posts/${post.id}`} className="post-row">
+                    <div className="post-row-meta">
+                      <span>{POST_KIND_LABELS[post.kind]}</span>
+                      <span>· {(post.startsAt ?? post.occurredAt ?? post.createdAt).toISOString().slice(0, 10)}</span>
+                      {post.publicationState !== "PUBLISHED" && (
+                        <span className={`badge ${POST_PUBLICATION_STATE_BADGE_TONE[post.publicationState]}`}>
+                          {POST_PUBLICATION_STATE_LABELS[post.publicationState]}
+                        </span>
+                      )}
+                    </div>
+                    <span className="post-row-title">{post.title}</span>
+                  </Link>
+                ))}
               </div>
-              <div style={{ fontWeight: 600, margin: "2px 0" }}>
-                <Link href={`/posts/${post.id}`}>{post.title}</Link>{" "}
-                <span className={`badge ${POST_PUBLICATION_STATE_BADGE_TONE[post.publicationState]}`}>
-                  {POST_PUBLICATION_STATE_LABELS[post.publicationState]}
-                </span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+            )}
+          </section>
+        </div>
 
-      <h2 style={{ fontSize: 16, marginTop: 20 }}>최근 활동</h2>
-      {activities.length === 0 ? (
-        <p className="card" style={{ color: "var(--color-text-muted)" }}>
-          이 단위가 주관한 활동이 없습니다.
-        </p>
-      ) : (
-        <ul className="card-list">
-          {activities.map((activity) => (
-            <li key={activity.id} className="card">
-              <Link href={`/activities/${activity.id}`} style={{ fontWeight: 600 }}>
-                {activity.title}
-              </Link>{" "}
-              <span className={`badge ${ACTIVITY_STATUS_BADGE_TONE[activity.status]}`}>
-                {ACTIVITY_STATUS_LABELS[activity.status]}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+        <div className="stack">
+          <section className="card">
+            <h2 style={{ fontSize: 16, margin: "0 0 4px" }}>최근 활동</h2>
+            {activities.length === 0 ? (
+              <p style={{ color: "var(--color-text-muted)", fontSize: 13 }}>이 단위가 주관한 활동이 없습니다.</p>
+            ) : (
+              <div>
+                {activities.map((activity) => (
+                  <Link
+                    key={activity.id}
+                    href={`/activities/${activity.id}`}
+                    className="event-row"
+                    style={{ color: "inherit", textDecoration: "none" }}
+                  >
+                    <div className="event-date-box">
+                      <b>{activity.createdAt.getUTCDate()}</b>
+                      <small>{activity.createdAt.toISOString().slice(5, 7)}월</small>
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{activity.title}</div>
+                      <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 3 }}>
+                        <span className={`badge ${ACTIVITY_STATUS_BADGE_TONE[activity.status]}`}>
+                          {ACTIVITY_STATUS_LABELS[activity.status]}
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
     </section>
   );
 }

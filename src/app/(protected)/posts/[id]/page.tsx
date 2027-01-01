@@ -13,6 +13,7 @@ import {
   POST_PUBLICATION_STATE_LABELS,
 } from "@/lib/post-labels";
 import { VISIBILITY_LABELS } from "@/lib/activity-labels";
+import { orgUnitTone } from "@/lib/org-unit-tone";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +71,8 @@ export default async function PostDetailPage({
     commentAuthors.map((a) => [a.id, a.subject?.name ?? a.email ?? "알 수 없음"]),
   );
   const canModerateComments = await canPublishForOrgUnit(active.account.id, post.organizationSubjectId);
+  const tone = orgUnitTone(post.organizationSubject.id);
+  const wasCounted = post.publicationState === "PUBLISHED" && post.authorAccountId !== active.account.id;
 
   return (
     <section>
@@ -83,6 +86,9 @@ export default async function PostDetailPage({
 
       <div className="card">
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+          <span className="badge" style={{ background: `var(--badge-${tone}-bg)`, color: `var(--badge-${tone}-text)` }}>
+            {post.organizationSubject.name}
+          </span>
           <span className="badge badge-gray">{POST_KIND_LABELS[post.kind]}</span>
           <span className={`badge ${POST_PUBLICATION_STATE_BADGE_TONE[post.publicationState]}`}>
             {POST_PUBLICATION_STATE_LABELS[post.publicationState]}
@@ -132,6 +138,8 @@ export default async function PostDetailPage({
             {post.withdrawnReason && ` · 사유: ${post.withdrawnReason}`})
           </p>
         )}
+
+        {wasCounted && <p className="read-banner">✓ 이 소식을 읽은 참여가 기록되었습니다.</p>}
       </div>
 
       {canManage && post.publicationState !== "WITHDRAWN" && (

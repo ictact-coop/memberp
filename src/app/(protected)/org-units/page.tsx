@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
 import { orgUnitVisibilityWhere } from "@/lib/visibility";
+import { orgUnitTone } from "@/lib/org-unit-tone";
 
 export const dynamic = "force-dynamic";
 
@@ -29,19 +30,26 @@ export default async function OrgUnitsPage() {
           볼 수 있는 활동단위가 없습니다.
         </p>
       ) : (
-        <ul className="card-list">
-          {orgUnits.map((unit) => (
-            <li key={unit.id} className="card">
-              <Link href={`/org-units/${unit.id}`} style={{ fontWeight: 600 }}>
-                {unit.name}
+        <div className="unit-grid">
+          {orgUnits.map((unit) => {
+            const tone = orgUnitTone(unit.id);
+            return (
+              <Link key={unit.id} href={`/org-units/${unit.id}`} className="card unit-card">
+                <span
+                  className="unit-icon"
+                  style={{ background: `var(--badge-${tone}-bg)`, color: `var(--badge-${tone}-text)`, fontSize: 16 }}
+                >
+                  {unit.name.slice(0, 1)}
+                </span>
+                <div style={{ fontWeight: 700, fontSize: 16, margin: "10px 0 2px" }}>{unit.name}</div>
+                <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                  {unit.displayId}
+                  {unit.region && ` · ${unit.region}`}
+                </div>
               </Link>
-              <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 4 }}>
-                {unit.displayId}
-                {unit.region && ` · ${unit.region}`}
-              </div>
-            </li>
-          ))}
-        </ul>
+            );
+          })}
+        </div>
       )}
     </section>
   );
