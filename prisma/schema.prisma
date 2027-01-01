@@ -1012,9 +1012,30 @@ model MemberPost {
   updatedBy  String?
   archivedAt DateTime?
 
-  comments MemberComment[]
+  comments            MemberComment[]
+  participationPoints ParticipationPoint[]
 
   @@map("member_posts")
+}
+
+// 열람 참여 포인트 — FR-34. v1.1 5절이 반복해서 강조하는 제약을 스키마
+// 수준에서부터 지킨다: 이 원장은 공식 기여·출석·사회적 회계(Contribution/
+// Attendance/IndicatorMeasurement)와 완전히 분리된 별개 테이블이고, 어떤
+// 지표·출자·배당·의결권 계산에도 엮이지 않는다. 순위표·최소 기준·현금화도
+// 없다 — 그래서 "점수"가 아니라 그냥 "이 계정이 이 글을 읽었다"는 사실
+// 하나만 담는다(계정당 글 하나에 최대 한 행, `@@unique`). 화면에는 본인의
+// 누적 건수만 보여주고(개인별 열람 여부는 운영자도 못 봄), 운영자에게는
+// 5명 미만이면 숨기는 익명 집계만 보여준다("활동단위 — 열람 참여 현황
+// (`/admin/participation-points`)" 절 참고).
+model ParticipationPoint {
+  id        String     @id @default(uuid())
+  accountId String
+  postId    String
+  post      MemberPost @relation(fields: [postId], references: [id])
+  createdAt DateTime   @default(now())
+
+  @@unique([accountId, postId])
+  @@map("participation_points")
 }
 
 // 공유글 댓글 — FR-30. 점수화·순위 없이 시간순으로만 쌓는 단순한 1단
