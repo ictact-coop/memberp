@@ -4,8 +4,9 @@ import { requireActiveSession } from "@/lib/auth/session";
 import { DECISION_ROLES, FINANCE_ROLES, RESOURCE_ROLES, canAccessReviewInbox, hasAnyRole } from "@/lib/auth/roles";
 import { ASSIGNMENT_STATUS_BADGE_TONE, ASSIGNMENT_STATUS_LABELS } from "@/lib/assignment-labels";
 import { ACTIVITY_STATUS_LABELS } from "@/lib/activity-labels";
-import { activityVisibilityWhere } from "@/lib/visibility";
+import { activityVisibilityWhere, orgUnitVisibilityWhere } from "@/lib/visibility";
 import { POST_EVENT_STATUS_LABELS } from "@/lib/post-labels";
+import { orgUnitTone } from "@/lib/org-unit-tone";
 
 export const dynamic = "force-dynamic";
 
@@ -112,7 +113,7 @@ export default async function HomePage() {
     }),
     prisma.memberPost.findMany({
       where: { archivedAt: null, publicationState: "PUBLISHED", audience: "MEMBER" },
-      include: { organizationSubject: { select: { name: true } } },
+      include: { organizationSubject: { select: { id: true, name: true } } },
       orderBy: { publishedAt: "desc" },
       take: 6,
     }),
@@ -147,6 +148,15 @@ export default async function HomePage() {
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, 8);
 
+  const latestPostDateByOrgUnit = new Map<string, Date>();
+  for (const p of recentPosts) {
+    const existing = latestPostDateByOrgUnit.get(p.organizationSubject.id);
+    const at = p.publishedAt ?? p.updatedAt;
+    if (!existing || at > existing) {
+      latestPostDateByOrgUnit.set(p.organizationSubject.id, at);
+    }
+  }
+
   const thisWeekItems = [
     ...thisWeekActivities.map((a) => ({
       id: `activity-${a.id}`,
@@ -165,6 +175,35 @@ export default async function HomePage() {
       meta: p.eventStatus ? POST_EVENT_STATUS_LABELS[p.eventStatus] : "",
     })),
   ].sort((a, b) => (a.date?.getTime() ?? 0) - (b.date?.getTime() ?? 0));
+
+  // 와이어프레임 참고 — 공지 배너(최신 공지 1건), 활동단위 바로가기,
+  // 나의 열람 참여 요약을 같이 보여준다. 공지는 recentPosts와 같은 공개
+  // 범위(PUBLISHED+MEMBER)에서 kind=NOTICE만 고른다.
+  const postIdsInFeed = recentFeed.filter((item) => item.id.startsWith("post-")).map((item) => item.id.slice(5));
+  const [noticePost, orgUnits, myReadPostCount, readPoints] = await Promise.all([
+    prisma.memberPost.findFirst({
+      where: { archivedAt: null, publicationState: "PUBLISHED", audience: "MEMBER", kind: "NOTICE" },
+      orderBy: { publishedAt: "desc" },
+      select: { id: true, title: true },
+    }),
+    (async () => {
+      const where = await orgUnitVisibilityWhere(accountId);
+      return prisma.subject.findMany({
+        where: { type: "ORG_UNIT", archivedAt: null, ...where },
+        orderBy: { name: "asc" },
+        take: 4,
+        select: { id: true, name: true },
+      });
+    })(),
+    prisma.participationPoint.count({ where: { accountId } }),
+    postIdsInFeed.length > 0
+      ? prisma.participationPoint.findMany({
+          where: { accountId, postId: { in: postIdsInFeed } },
+          select: { postId: true },
+        })
+      : Promise.resolve([]),
+  ]);
+  const readPostIds = new Set(readPoints.map((p) => p.postId));
 
   const [isReviewer, isAdmin, isDecisionManager, isResourceManager, isFinance] = await Promise.all([
     canAccessReviewInbox(accountId),
@@ -258,59 +297,142 @@ export default async function HomePage() {
         </p>
       )}
 
-      <h2 style={{ fontSize: 16, marginTop: 20 }}>이번 주 조합 일정</h2>
-      {thisWeekItems.length === 0 ? (
-        <p className="card" style={{ color: "var(--color-text-muted)", fontSize: 13 }}>
-          이번 주로 예정된 활동·일정이 없습니다.{" "}
-          <Link href="/calendar" style={{ fontWeight: 600 }}>
-            일정 달력 보기 →
-          </Link>
+      {noticePost && (
+        <p className="notice-banner" style={{ marginTop: unreadNotificationCount > 0 ? 8 : 0 }}>
+          공지 · {noticePost.title}{" "}
+          <Link href={`/posts/${noticePost.id}`}>자세히 보기 →</Link>
         </p>
-      ) : (
-        <ul className="card-list">
-          {thisWeekItems.map((item) => (
-            <li key={item.id} className="card">
-              <div style={{ fontWeight: 600 }}>
-                <Link href={item.href}>{item.title}</Link>
-              </div>
-              <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 4 }}>
-                {item.date?.toISOString().slice(0, 10)}
-                {" · "}
-                {item.kind}
-                {item.meta && ` · ${item.meta}`}
-              </div>
-            </li>
-          ))}
-        </ul>
       )}
-      <p style={{ fontSize: 13, marginTop: 4 }}>
-        <Link href="/calendar" style={{ fontWeight: 600 }}>
-          일정 달력 전체 보기 →
-        </Link>
-      </p>
 
-      <h2 style={{ fontSize: 16, marginTop: 20 }}>최근 조합 소식</h2>
-      {recentFeed.length === 0 ? (
-        <p className="card" style={{ color: "var(--color-text-muted)", fontSize: 13 }}>
-          아직 등록된 활동·회의·결정이 없습니다.
-        </p>
-      ) : (
-        <ul className="card-list">
-          {recentFeed.map((item) => (
-            <li key={item.id} className="card">
-              <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
-                {item.at.toISOString().slice(0, 10)} · {item.kind}
+      <div className="two-col" style={{ marginTop: 16 }}>
+        <div className="stack">
+          <section className="card">
+            <div className="section-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 style={{ fontSize: 16, margin: 0 }}>최근 조합 소식</h2>
+              <Link href="/posts" style={{ fontSize: 13, fontWeight: 600 }}>
+                모든 소식 →
+              </Link>
+            </div>
+            {recentFeed.length === 0 ? (
+              <p style={{ color: "var(--color-text-muted)", fontSize: 13 }}>
+                아직 등록된 활동·회의·결정·공유글이 없습니다.
+              </p>
+            ) : (
+              <div className="post-list">
+                {recentFeed.map((item) => {
+                  const postId = item.id.startsWith("post-") ? item.id.slice(5) : null;
+                  const isRead = postId ? readPostIds.has(postId) : null;
+                  return (
+                    <Link key={item.id} href={item.href} className="post-row">
+                      <div className="post-row-meta">
+                        <span className="badge badge-green">{item.kind}</span>
+                        <span>{item.at.toISOString().slice(0, 10)}</span>
+                        {item.meta && <span>· {item.meta}</span>}
+                      </div>
+                      <span className="post-row-title">{item.title}</span>
+                      {isRead !== null && (
+                        <span className="post-row-foot">
+                          {isRead ? (
+                            <span className="read-dot">✓ 읽음</span>
+                          ) : (
+                            <span>
+                              <span className="unread-dot" />새 소식
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
               </div>
-              <div style={{ fontWeight: 600, margin: "2px 0" }}>
-                <Link href={item.href}>{item.title}</Link>
+            )}
+          </section>
+        </div>
+
+        <div className="stack">
+          <section className="card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 style={{ fontSize: 16, margin: 0 }}>이번 주 조합 일정</h2>
+              <Link href="/calendar" style={{ fontSize: 13, fontWeight: 600 }}>
+                달력 →
+              </Link>
+            </div>
+            {thisWeekItems.length === 0 ? (
+              <p style={{ color: "var(--color-text-muted)", fontSize: 13 }}>
+                이번 주로 예정된 활동·일정이 없습니다.
+              </p>
+            ) : (
+              <div>
+                {thisWeekItems.map((item) => (
+                  <Link key={item.id} href={item.href} className="event-row" style={{ color: "inherit", textDecoration: "none" }}>
+                    <div className="event-date-box">
+                      <b>{item.date ? item.date.getUTCDate() : "–"}</b>
+                      <small>{item.kind}</small>
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{item.title}</div>
+                      <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 3 }}>
+                        {item.date?.toISOString().slice(0, 10)}
+                        {item.meta && ` · ${item.meta}`}
+                      </div>
+                    </div>
+                  </Link>
+                ))}
               </div>
-              {item.meta && (
-                <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>{item.meta}</div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+            )}
+          </section>
+
+          <section className="card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 style={{ fontSize: 16, margin: 0 }}>활동단위</h2>
+              <Link href="/org-units" style={{ fontSize: 13, fontWeight: 600 }}>
+                전체 보기 →
+              </Link>
+            </div>
+            {orgUnits.length === 0 ? (
+              <p style={{ color: "var(--color-text-muted)", fontSize: 13 }}>볼 수 있는 활동단위가 없습니다.</p>
+            ) : (
+              <div>
+                {orgUnits.map((u) => {
+                  const latest = latestPostDateByOrgUnit.get(u.id);
+                  const tone = orgUnitTone(u.id);
+                  return (
+                    <Link key={u.id} href={`/org-units/${u.id}`} className="unit-row" style={{ color: "inherit", textDecoration: "none" }}>
+                      <span
+                        className="unit-icon"
+                        style={{ background: `var(--badge-${tone}-bg)`, color: `var(--badge-${tone}-text)` }}
+                      >
+                        {u.name.slice(0, 1)}
+                      </span>
+                      <span style={{ flex: 1 }}>
+                        <div style={{ fontWeight: 600, fontSize: 14 }}>{u.name}</div>
+                        <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                          최근 소식 {latest ? latest.toISOString().slice(0, 10) : "없음"}
+                        </div>
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <section className="card point-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 style={{ fontSize: 16, margin: 0 }}>나의 참여</h2>
+              <Link href="/my/participation" style={{ fontSize: 13, fontWeight: 600 }}>
+                내 기록 →
+              </Link>
+            </div>
+            <div className="point-value" style={{ marginTop: 10 }}>
+              {myReadPostCount} <small>포인트</small>
+            </div>
+            <p style={{ fontSize: 13, color: "var(--badge-green-text)", margin: "8px 0 0" }}>
+              소식을 읽는 것도 조합에 함께하는 방법입니다.
+            </p>
+          </section>
+        </div>
+      </div>
 
       <p style={{ fontSize: 13, marginTop: 16 }}>
         <Link href="/menu" style={{ fontWeight: 600 }}>

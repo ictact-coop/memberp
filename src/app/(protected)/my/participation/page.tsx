@@ -20,19 +20,56 @@ export default async function MyParticipationPage({
   // 열람 참여 포인트(FR-34)는 Subject 연결과 무관하다 — 계정만 있으면
   // 쌓인다. 개수만 보여준다: 누구와도 비교하지 않고(순위 없음), 조건도
   // 없다(최소 기준 없음) — v1.1 5절이 반복해서 강조하는 제약이다.
-  const readPostCount = await prisma.participationPoint.count({ where: { accountId: active.account.id } });
+  const [readPostCount, readHistory] = await Promise.all([
+    prisma.participationPoint.count({ where: { accountId: active.account.id } }),
+    prisma.participationPoint.findMany({
+      where: { accountId: active.account.id },
+      include: { post: { select: { id: true, title: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    }),
+  ]);
+
+  const readHistorySection = (
+    <>
+      <section className="card point-card" style={{ marginBottom: 16 }}>
+        <div className="point-value">
+          {readPostCount} <small>포인트</small>
+        </div>
+        <p style={{ fontSize: 13, color: "var(--badge-green-text)", margin: "8px 0 0" }}>
+          소식을 읽는 것도 조합에 함께하는 참여입니다. 순위·최소 기준 없이 참고용으로만 쌓입니다.
+        </p>
+      </section>
+
+      <h2 style={{ fontSize: 16, marginTop: 20 }}>읽은 소식</h2>
+      {readHistory.length === 0 ? (
+        <p className="card" style={{ color: "var(--color-text-muted)" }}>
+          아직 읽은 공유글이 없습니다. 홈에서 조합 소식을 읽어보세요.
+        </p>
+      ) : (
+        <section className="card">
+          {readHistory.map((point) => (
+            <Link
+              key={point.id}
+              href={`/posts/${point.postId}`}
+              className="unit-row"
+              style={{ color: "inherit", textDecoration: "none" }}
+            >
+              <span style={{ fontWeight: 600, fontSize: 14 }}>{point.post.title}</span>
+              <span style={{ fontSize: 13, color: "var(--badge-green-text)", fontWeight: 700 }}>+1</span>
+            </Link>
+          ))}
+        </section>
+      )}
+    </>
+  );
 
   if (!active.account.subjectId) {
     return (
       <section>
         <h1 style={{ fontSize: 20 }}>내 참여</h1>
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div style={{ fontWeight: 600 }}>열람 참여</div>
-          <p style={{ fontSize: 13, color: "var(--color-text-muted)", margin: "4px 0 0" }}>
-            지금까지 읽은 공유글 {readPostCount}건. 순위·최소 기준 없이 참고용으로만 쌓입니다.
-          </p>
-        </div>
-        <p style={{ color: "var(--color-danger)" }}>{ERROR_MESSAGES.no_subject}</p>
+        {readHistorySection}
+        <p style={{ color: "var(--color-danger)", marginTop: 16 }}>{ERROR_MESSAGES.no_subject}</p>
       </section>
     );
   }
@@ -50,13 +87,9 @@ export default async function MyParticipationPage({
         <p style={{ color: "var(--color-danger)" }}>{ERROR_MESSAGES[error]}</p>
       )}
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div style={{ fontWeight: 600 }}>열람 참여</div>
-        <p style={{ fontSize: 13, color: "var(--color-text-muted)", margin: "4px 0 0" }}>
-          지금까지 읽은 공유글 {readPostCount}건. 순위·최소 기준 없이 참고용으로만 쌓입니다.
-        </p>
-      </div>
+      {readHistorySection}
 
+      <h2 style={{ fontSize: 16, marginTop: 24 }}>참여 중인 활동</h2>
       <p style={{ marginTop: 4 }}>
         <Link href="/activities" style={{ fontWeight: 600 }}>
           참여할 일 둘러보기 →

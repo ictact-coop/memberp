@@ -8,6 +8,7 @@ import {
   POST_PUBLICATION_STATE_BADGE_TONE,
   POST_PUBLICATION_STATE_LABELS,
 } from "@/lib/post-labels";
+import { orgUnitTone } from "@/lib/org-unit-tone";
 
 export const dynamic = "force-dynamic";
 
@@ -21,10 +22,19 @@ export default async function PostsPage() {
   ]);
   const items = await prisma.memberPost.findMany({
     where: { archivedAt: null, ...visibilityWhere },
-    include: { organizationSubject: { select: { id: true, name: true } } },
+    include: {
+      organizationSubject: { select: { id: true, name: true } },
+      _count: { select: { comments: { where: { archivedAt: null } } } },
+    },
     orderBy: { createdAt: "desc" },
     take: 50,
   });
+
+  const readPoints = await prisma.participationPoint.findMany({
+    where: { accountId: active.account.id, postId: { in: items.map((p) => p.id) } },
+    select: { postId: true },
+  });
+  const readPostIds = new Set(readPoints.map((p) => p.postId));
 
   return (
     <section>
@@ -45,26 +55,44 @@ export default async function PostsPage() {
           등록된 글이 없습니다.
         </p>
       ) : (
-        <ul className="card-list">
-          {items.map((post) => (
-            <li key={post.id} className="card">
-              <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
-                {post.displayId} ·{" "}
-                <Link href={`/org-units/${post.organizationSubject.id}`}>{post.organizationSubject.name}</Link> ·{" "}
-                {POST_KIND_LABELS[post.kind]}
-              </div>
-              <div style={{ fontWeight: 600, margin: "2px 0" }}>
-                <Link href={`/posts/${post.id}`}>{post.title}</Link>{" "}
-                <span className={`badge ${POST_PUBLICATION_STATE_BADGE_TONE[post.publicationState]}`}>
-                  {POST_PUBLICATION_STATE_LABELS[post.publicationState]}
-                </span>
-              </div>
-              <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-                {(post.startsAt ?? post.occurredAt)?.toISOString().slice(0, 10)}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <section className="card">
+          <div className="post-list">
+            {items.map((post) => {
+              const tone = orgUnitTone(post.organizationSubject.id);
+              const isRead = readPostIds.has(post.id);
+              const isPublished = post.publicationState === "PUBLISHED";
+              return (
+                <Link key={post.id} href={`/posts/${post.id}`} className="post-row">
+                  <div className="post-row-meta">
+                    <span style={{ background: `var(--badge-${tone}-bg)`, color: `var(--badge-${tone}-text)` }} className="badge">
+                      {post.organizationSubject.name}
+                    </span>
+                    <span>{POST_KIND_LABELS[post.kind]}</span>
+                    <span>· {(post.startsAt ?? post.occurredAt ?? post.createdAt).toISOString().slice(0, 10)}</span>
+                    {post.publicationState !== "PUBLISHED" && (
+                      <span className={`badge ${POST_PUBLICATION_STATE_BADGE_TONE[post.publicationState]}`}>
+                        {POST_PUBLICATION_STATE_LABELS[post.publicationState]}
+                      </span>
+                    )}
+                  </div>
+                  <span className="post-row-title">{post.title}</span>
+                  <span className="post-row-excerpt">{post.body}</span>
+                  <div className="post-row-foot">
+                    {isPublished &&
+                      (isRead ? (
+                        <span className="read-dot">✓ 읽음</span>
+                      ) : (
+                        <span>
+                          <span className="unread-dot" />새 소식
+                        </span>
+                      ))}
+                    <span>댓글 {post._count.comments}</span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
       )}
     </section>
   );
