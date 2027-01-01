@@ -3,8 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
 import { DECISION_ROLES, FINANCE_ROLES, RESOURCE_ROLES, canAccessReviewInbox, hasAnyRole } from "@/lib/auth/roles";
 import { ASSIGNMENT_STATUS_BADGE_TONE, ASSIGNMENT_STATUS_LABELS } from "@/lib/assignment-labels";
-import { ACTIVITY_STATUS_BADGE_TONE, ACTIVITY_STATUS_LABELS } from "@/lib/activity-labels";
+import { ACTIVITY_STATUS_LABELS } from "@/lib/activity-labels";
 import { activityVisibilityWhere } from "@/lib/visibility";
+import { POST_EVENT_STATUS_LABELS } from "@/lib/post-labels";
 
 export const dynamic = "force-dynamic";
 
@@ -16,14 +17,16 @@ export const dynamic = "force-dynamic";
 // 개인 영역("나의 활동")이다 — v1.1이 "개인 홈 기능 보존"을 명시했기 때문에
 // 들어낸 게 아니라 아래로 내린 것이다.
 //
-// 아직 MemberPost(FR-27, 조합원이 직접 쓰는 소식 게시물) 모델이 없어,
-// "최근 조합 소식"은 실제로 존재하는 데이터(활동·회의·결정)를 그대로
-// 최신순으로 모아 보여주는 것으로 좁혔다 — 기획서 3.2절이 그리는 "유형·
-// 활동단위·요약·댓글 수" 카드는 FR-27이 생긴 뒤에야 제대로 만들 수 있다.
+// "최근 조합 소식"은 활동·회의·결정과 공유글(MemberPost, FR-27)을 날짜순
+//으로 섞어 보여준다. 공유글은 게시됨(PUBLISHED) + 조합원 공개(MEMBER)인
+// 것만 — 이 공통 자리는 로그인한 조합원 누구나 보므로 TEAM/RESTRICTED
+// 공개범위 글은 여기 넣지 않는다(작성자·공동 게시자 자신의 초안·팀 공개
+// 글은 `/posts` 목록에서 따로 본다, `memberPostVisibilityWhere` 참고).
 // 활동은 가시성 필터(FR-25, `activityVisibilityWhere`)를 그대로 적용해
 // 권한 밖 활동이 새지 않게 한다 — 회의·결정은 아직 Decision에 visibility
 // 필드 자체가 없어(FR-25 2단계 문서의 "남겨 둔 범위" 참고) `/decisions`
-// 목록과 같은 원칙으로 전부 보여준다.
+// 목록과 같은 원칙으로 전부 보여준다. "이번 주 조합 일정"도 같은 원칙으로
+// 이번 주 활동 일정과 일정형(kind=EVENT) 공유글을 날짜순으로 섞는다.
 //
 // subjectId가 없는 계정(아직 사람 정보가 연결되지 않은 신규 계정 등)도
 // 공통 영역은 그대로 봐야 한다는 게 FR-26의 핵심("신규/일반 조합원이
@@ -60,7 +63,7 @@ export default async function HomePage() {
 
   const homeActivityVisibility = await activityVisibilityWhere(accountId);
 
-  const [thisWeekActivities, recentActivities, recentDecisions] = await Promise.all([
+  const [thisWeekActivities, thisWeekPosts, recentActivities, recentDecisions, recentPosts] = await Promise.all([
     prisma.activity.findMany({
       where: {
         archivedAt: null,
@@ -79,6 +82,22 @@ export default async function HomePage() {
       orderBy: { plannedStartDate: "asc" },
       take: 10,
     }),
+    // FR-27: 일정형(kind=EVENT) 공유글도 같은 "이번 주" 범위로 보여준다 —
+    // 조합원 공개(MEMBER) + 게시됨(PUBLISHED)만 대상이다(공통 홈은 누구나
+    // 보는 자리라 TEAM/RESTRICTED 공개범위 글은 여기 넣지 않는다).
+    prisma.memberPost.findMany({
+      where: {
+        archivedAt: null,
+        kind: "EVENT",
+        publicationState: "PUBLISHED",
+        audience: "MEMBER",
+        startsAt: { lt: weekEnd },
+        OR: [{ endsAt: { gte: weekStart } }, { endsAt: null, startsAt: { gte: weekStart } }],
+      },
+      select: { id: true, title: true, startsAt: true, endsAt: true, eventStatus: true },
+      orderBy: { startsAt: "asc" },
+      take: 10,
+    }),
     prisma.activity.findMany({
       where: { archivedAt: null, supersededByActivityId: null, ...homeActivityVisibility },
       select: { id: true, title: true, status: true, createdAt: true },
@@ -90,6 +109,12 @@ export default async function HomePage() {
       include: { decisionBodySubject: { select: { name: true } } },
       orderBy: { createdAt: "desc" },
       take: 4,
+    }),
+    prisma.memberPost.findMany({
+      where: { archivedAt: null, publicationState: "PUBLISHED", audience: "MEMBER" },
+      include: { organizationSubject: { select: { name: true } } },
+      orderBy: { publishedAt: "desc" },
+      take: 6,
     }),
   ]);
 
@@ -110,9 +135,36 @@ export default async function HomePage() {
       meta: d.decisionBodySubject?.name ?? "",
       at: d.createdAt,
     })),
+    ...recentPosts.map((p) => ({
+      id: `post-${p.id}`,
+      kind: "공유글" as const,
+      title: p.title,
+      href: `/posts/${p.id}`,
+      meta: p.organizationSubject.name,
+      at: p.publishedAt ?? p.updatedAt,
+    })),
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, 8);
+
+  const thisWeekItems = [
+    ...thisWeekActivities.map((a) => ({
+      id: `activity-${a.id}`,
+      kind: "활동" as const,
+      title: a.title,
+      href: `/activities/${a.id}`,
+      date: a.plannedStartDate ?? a.plannedEndDate,
+      meta: ACTIVITY_STATUS_LABELS[a.status],
+    })),
+    ...thisWeekPosts.map((p) => ({
+      id: `post-${p.id}`,
+      kind: "일정" as const,
+      title: p.title,
+      href: `/posts/${p.id}`,
+      date: p.startsAt,
+      meta: p.eventStatus ? POST_EVENT_STATUS_LABELS[p.eventStatus] : "",
+    })),
+  ].sort((a, b) => (a.date?.getTime() ?? 0) - (b.date?.getTime() ?? 0));
 
   const [isReviewer, isAdmin, isDecisionManager, isResourceManager, isFinance] = await Promise.all([
     canAccessReviewInbox(accountId),
@@ -207,26 +259,25 @@ export default async function HomePage() {
       )}
 
       <h2 style={{ fontSize: 16, marginTop: 20 }}>이번 주 조합 일정</h2>
-      {thisWeekActivities.length === 0 ? (
+      {thisWeekItems.length === 0 ? (
         <p className="card" style={{ color: "var(--color-text-muted)", fontSize: 13 }}>
-          이번 주로 예정된 활동이 없습니다.{" "}
+          이번 주로 예정된 활동·일정이 없습니다.{" "}
           <Link href="/calendar" style={{ fontWeight: 600 }}>
             일정 달력 보기 →
           </Link>
         </p>
       ) : (
         <ul className="card-list">
-          {thisWeekActivities.map((a) => (
-            <li key={a.id} className="card">
+          {thisWeekItems.map((item) => (
+            <li key={item.id} className="card">
               <div style={{ fontWeight: 600 }}>
-                <Link href={`/activities/${a.id}`}>{a.title}</Link>
+                <Link href={item.href}>{item.title}</Link>
               </div>
               <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 4 }}>
-                {(a.plannedStartDate ?? a.plannedEndDate)?.toISOString().slice(0, 10)}
+                {item.date?.toISOString().slice(0, 10)}
                 {" · "}
-                <span className={`badge ${ACTIVITY_STATUS_BADGE_TONE[a.status]}`}>
-                  {ACTIVITY_STATUS_LABELS[a.status]}
-                </span>
+                {item.kind}
+                {item.meta && ` · ${item.meta}`}
               </div>
             </li>
           ))}

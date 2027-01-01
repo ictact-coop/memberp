@@ -368,6 +368,7 @@ model Subject {
   authoredDeliverables   Deliverable[]
   attendances            Attendance[]
   evaluations            Evaluation[]
+  memberPosts            MemberPost[]
 
   @@map("subjects")
 }
@@ -712,6 +713,7 @@ model Activity {
   deliverableReuses DeliverableReuse[]
   attendances       Attendance[]
   evaluations       Evaluation[]
+  memberPosts       MemberPost[]
 
   @@map("activities")
 }
@@ -918,9 +920,98 @@ model Decision {
   updatedBy  String?
   archivedAt DateTime?
 
-  tasks Task[]
+  tasks       Task[]
+  memberPosts MemberPost[]
 
   @@map("decisions")
+}
+
+// v1.1 개발계획서 FR-27: "공유글/일정 빠른 작성·편집·철회". 조합원이 직접
+// 쓰는 소식 게시물 — Activity·Decision 같은 "운영 기록"과는 다른, "조합원에게
+// 알리기 위한 요약"이다(기획서 4.2절 "원본과 공개요약의 관계": 공유글은
+// 관리용 원본의 전체 사본이 아니라 공개에 알맞게 선택된 표현). 게시 단위
+// (organizationSubject)는 항상 ORG_UNIT 유형 Subject를 가리키고, 그 단위에
+// 게시 권한이 있는지는 PermissionGrant(scopeType=ORG_UNIT, scopeId=그 단위
+// Subject.id)로 판단한다 — 이 권한 부여 방식 자체는 R2 역할 관리 화면
+// (`/admin/roles`)이 이미 만들어 뒀지만(단위 범위 부여), 실제로 그 부여를
+// 검사해 쓰는 기능이 지금까지 하나도 없었다(이번이 첫 소비자다 —
+// `src/lib/member-post-visibility.ts` 참고).
+enum PostKind {
+  NOTICE // 공지
+  EVENT // 일정
+  ACTIVITY_NEWS // 활동 소식
+  PROGRESS // 진행상황
+  DECISION_SUMMARY // 결정 요약
+  PARTICIPATION_CALL // 참여 제안
+}
+
+// 게시 상태(작성 단계)와 공개 범위(audience, Visibility 재사용)는 서로 다른
+// 축이다(기획서 5절 "권고 제약" 첫 줄) — 같은 글이 TEAM 공개로 게시될 수도,
+// MEMBER 공개로 게시될 수도 있다. WITHDRAWN(철회)·DRAFT(임시저장)는 공개
+// 범위와 무관하게 일반 조합원에게는 항상 숨는다.
+enum PostPublicationState {
+  DRAFT
+  PUBLISHED
+  WITHDRAWN
+}
+
+// 일정형 게시물(kind=EVENT)의 진행 상태 — v1.1 §3.3 "예정/진행 중/완료/
+// 변경·취소". 일정이 아닌 글(공지·활동 소식 등)에는 의미가 없어 선택 필드로
+// 둔다.
+enum PostEventStatus {
+  SCHEDULED
+  IN_PROGRESS
+  DONE
+  CHANGED_OR_CANCELLED
+}
+
+model MemberPost {
+  id        String   @id @default(uuid())
+  displayId String   @unique
+  kind      PostKind
+
+  organizationSubjectId String
+  organizationSubject   Subject @relation(fields: [organizationSubjectId], references: [id])
+
+  title String
+  body  String
+
+  // 실제 발생일(활동 소식 등, 미상 허용)과 일정(kind=EVENT일 때 필수 — API가
+  // 검증한다)은 별개 축이다(4.2절 "발생일과 게시일을 분리"). allDay는 이
+  // 코드베이스의 다른 날짜 입력처럼 날짜만 다루고 시각은 받지 않는다는
+  // 뜻이다(기본 종일).
+  occurredAt  DateTime?
+  startsAt    DateTime?
+  endsAt      DateTime?
+  allDay      Boolean          @default(true)
+  eventStatus PostEventStatus?
+
+  // 공개 범위 — Activity·Need·Deliverable과 같은 Visibility를 재사용한다.
+  // 기본값은 TEAM(팀 한정/초안) — "명시적 행동으로만 전체 조합원에게
+  // 게시"(5절 권고 제약)라는 원칙과 맞춘다.
+  audience Visibility @default(TEAM)
+
+  publicationState PostPublicationState @default(DRAFT)
+  publishedAt      DateTime?
+  withdrawnAt      DateTime?
+  withdrawnReason  String?
+
+  sourceUrl String? // 자료 링크(선택)
+  location  String? // 장소 또는 참여 방법(선택)
+
+  relatedActivityId String?
+  relatedActivity   Activity? @relation(fields: [relatedActivityId], references: [id])
+  relatedDecisionId String?
+  relatedDecision   Decision? @relation(fields: [relatedDecisionId], references: [id])
+
+  authorAccountId String
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  updatedBy  String?
+  archivedAt DateTime?
+
+  @@map("member_posts")
 }
 
 // v1.0 §7 "자원·변동: 물품·자원, 상태, 대여·반납·수리·폐기" / FR-21(R3).
