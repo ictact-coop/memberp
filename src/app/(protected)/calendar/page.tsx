@@ -84,6 +84,22 @@ export default async function CalendarPage({
     },
   });
 
+  // 일정형 공유글(FR-27, kind=EVENT) — 조합원 공개(MEMBER) + 게시됨
+  // (PUBLISHED)인 것만. 달력은 /activities처럼 로그인한 누구에게나 열려
+  // 있어, TEAM/RESTRICTED 공개범위 글은 여기 넣지 않는다(해당 단위 게시
+  // 담당자는 `/posts`에서 따로 본다).
+  const posts = await prisma.memberPost.findMany({
+    where: {
+      archivedAt: null,
+      kind: "EVENT",
+      publicationState: "PUBLISHED",
+      audience: "MEMBER",
+      startsAt: { lt: monthEnd },
+      OR: [{ endsAt: { gte: monthStart } }, { endsAt: null, startsAt: { gte: monthStart } }],
+    },
+    select: { id: true, title: true, startsAt: true, endsAt: true },
+  });
+
   // 세부 활동(업무): 담당 활동의 책임자·본인이 담당자인 업무만 보여준다(활동
   // 상세의 "업무" 절이 이미 쓰는 가시성과 같은 원칙 — 담당자 확인함처럼
   // OR로 한 번에 가린다). 결정에 딸린 업무는 DECISION_ROLES 보유자에게만
@@ -103,7 +119,8 @@ export default async function CalendarPage({
 
   type DayEntry =
     | { kind: "activity"; id: string; title: string; status: keyof typeof ACTIVITY_STATUS_LABELS }
-    | { kind: "task"; id: string; title: string; activityId: string | null };
+    | { kind: "task"; id: string; title: string; activityId: string | null }
+    | { kind: "post"; id: string; title: string };
 
   const entriesByDay = new Map<string, DayEntry[]>();
   const pushEntry = (key: string, entry: DayEntry) => {
@@ -125,6 +142,15 @@ export default async function CalendarPage({
   for (const task of tasks) {
     if (!task.dueDate) continue;
     pushEntry(toDateKey(task.dueDate), { kind: "task", id: task.id, title: task.title, activityId: task.activityId });
+  }
+  for (const post of posts) {
+    if (!post.startsAt) continue;
+    const end = post.endsAt ?? post.startsAt;
+    const rangeStart = post.startsAt < monthStart ? monthStart : post.startsAt;
+    const rangeEnd = end >= monthEnd ? new Date(monthEnd.getTime() - 86400000) : end;
+    for (let d = new Date(rangeStart); d <= rangeEnd; d = new Date(d.getTime() + 86400000)) {
+      pushEntry(toDateKey(d), { kind: "post", id: post.id, title: post.title });
+    }
   }
 
   const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
@@ -199,29 +225,44 @@ export default async function CalendarPage({
                           <div style={{ fontSize: 12, fontWeight: isToday ? 700 : 500, marginBottom: 2 }}>
                             {date.getUTCDate()}
                           </div>
-                          {entries.slice(0, 3).map((entry, i) => (
-                            <Link
-                              key={`${entry.kind}-${entry.id}-${i}`}
-                              href={entry.kind === "activity" ? `/activities/${entry.id}` : `/activities/${entry.activityId ?? ""}`}
-                              style={{
-                                display: "block",
-                                fontSize: 11,
-                                marginBottom: 2,
-                                padding: "1px 4px",
-                                borderRadius: 4,
-                                textDecoration: "none",
-                                background: entry.kind === "activity" ? "var(--badge-green-bg)" : "var(--badge-yellow-bg)",
-                                color: entry.kind === "activity" ? "var(--badge-green-text)" : "var(--badge-yellow-text)",
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                              }}
-                              title={entry.title}
-                            >
-                              {entry.kind === "task" ? "할일 · " : ""}
-                              {entry.title}
-                            </Link>
-                          ))}
+                          {entries.slice(0, 3).map((entry, i) => {
+                            const href =
+                              entry.kind === "activity"
+                                ? `/activities/${entry.id}`
+                                : entry.kind === "post"
+                                  ? `/posts/${entry.id}`
+                                  : `/activities/${entry.activityId ?? ""}`;
+                            const tone =
+                              entry.kind === "activity"
+                                ? "green"
+                                : entry.kind === "post"
+                                  ? "blue"
+                                  : "yellow";
+                            return (
+                              <Link
+                                key={`${entry.kind}-${entry.id}-${i}`}
+                                href={href}
+                                style={{
+                                  display: "block",
+                                  fontSize: 11,
+                                  marginBottom: 2,
+                                  padding: "1px 4px",
+                                  borderRadius: 4,
+                                  textDecoration: "none",
+                                  background: `var(--badge-${tone}-bg)`,
+                                  color: `var(--badge-${tone}-text)`,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                                title={entry.title}
+                              >
+                                {entry.kind === "task" ? "할일 · " : ""}
+                                {entry.kind === "post" ? "일정 · " : ""}
+                                {entry.title}
+                              </Link>
+                            );
+                          })}
                           {entries.length > 3 && (
                             <div style={{ fontSize: 10, color: "var(--color-text-muted)" }}>
                               +{entries.length - 3}건 더

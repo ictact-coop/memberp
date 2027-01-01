@@ -126,3 +126,39 @@ export async function deliverableVisibilityWhere(accountId: string): Promise<Pri
     ],
   };
 }
+
+// 공유 게시물(MemberPost, FR-27) — 게시 상태(publicationState)와 공개 범위
+// (audience)는 서로 다른 축이다. 일반 조합원은 "게시됨(PUBLISHED) +
+// 조합원 공개(MEMBER)"인 글만 본다; 작성자 본인은 자기 글을 상태·범위와
+// 무관하게 항상 본다; 그 단위에 게시 권한이 있는 사람(공동 게시자)은 그
+// 단위의 글을 전부 본다(임시저장·철회·TEAM 공개 포함) — 같은 단위를
+// 맡은 다른 게시 담당자가 서로의 초안을 검토·이어받을 수 있어야 하기
+// 때문이다. 운영 역할 보유자는 전체를 본다(다른 엔티티와 같은 원칙).
+export async function memberPostVisibilityWhere(accountId: string): Promise<Prisma.MemberPostWhereInput> {
+  const roles = await getActiveRoles(accountId);
+  if (roles.some((role) => ACTIVITY_OPERATIONS_ROLES.includes(role))) {
+    return {};
+  }
+
+  const now = new Date();
+  const grants = await prisma.permissionGrant.findMany({
+    where: {
+      accountId,
+      scopeType: "ORG_UNIT",
+      startDate: { lte: now },
+      OR: [{ endDate: null }, { endDate: { gte: now } }],
+    },
+    select: { scopeId: true },
+  });
+  const publishableOrgUnitIds = Array.from(
+    new Set(grants.map((grant) => grant.scopeId).filter((id): id is string => id !== null)),
+  );
+
+  return {
+    OR: [
+      { publicationState: "PUBLISHED", audience: "MEMBER" },
+      { authorAccountId: accountId },
+      ...(publishableOrgUnitIds.length > 0 ? [{ organizationSubjectId: { in: publishableOrgUnitIds } }] : []),
+    ],
+  };
+}

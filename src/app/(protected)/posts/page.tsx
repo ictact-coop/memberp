@@ -1,0 +1,69 @@
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
+import { requireActiveSession } from "@/lib/auth/session";
+import { getPublishableOrgUnits } from "@/lib/member-post-roles";
+import { memberPostVisibilityWhere } from "@/lib/visibility";
+import {
+  POST_KIND_LABELS,
+  POST_PUBLICATION_STATE_BADGE_TONE,
+  POST_PUBLICATION_STATE_LABELS,
+} from "@/lib/post-labels";
+
+export const dynamic = "force-dynamic";
+
+// 공유글 목록 — FR-27. 활동·상담 목록과 같은 원칙: 조회는 로그인한 누구나,
+// 작성은 게시 권한이 있는 단위가 하나라도 있는 계정만 할 수 있다.
+export default async function PostsPage() {
+  const active = await requireActiveSession();
+  const [publishableUnits, visibilityWhere] = await Promise.all([
+    getPublishableOrgUnits(active.account.id),
+    memberPostVisibilityWhere(active.account.id),
+  ]);
+  const items = await prisma.memberPost.findMany({
+    where: { archivedAt: null, ...visibilityWhere },
+    include: { organizationSubject: { select: { name: true } } },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+
+  return (
+    <section>
+      <h1 style={{ fontSize: 20, marginBottom: 4 }}>공유글</h1>
+      <p style={{ color: "var(--color-text-muted)", fontSize: 13, marginTop: 0 }}>
+        활동단위가 조합원에게 공유한 소식·일정을 봅니다.
+      </p>
+      {publishableUnits.length > 0 && (
+        <p>
+          <Link href="/posts/new" className="btn-link">
+            + 새 글 작성
+          </Link>
+        </p>
+      )}
+
+      {items.length === 0 ? (
+        <p className="card" style={{ color: "var(--color-text-muted)" }}>
+          등록된 글이 없습니다.
+        </p>
+      ) : (
+        <ul className="card-list">
+          {items.map((post) => (
+            <li key={post.id} className="card">
+              <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                {post.displayId} · {post.organizationSubject.name} · {POST_KIND_LABELS[post.kind]}
+              </div>
+              <div style={{ fontWeight: 600, margin: "2px 0" }}>
+                <Link href={`/posts/${post.id}`}>{post.title}</Link>{" "}
+                <span className={`badge ${POST_PUBLICATION_STATE_BADGE_TONE[post.publicationState]}`}>
+                  {POST_PUBLICATION_STATE_LABELS[post.publicationState]}
+                </span>
+              </div>
+              <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+                {(post.startsAt ?? post.occurredAt)?.toISOString().slice(0, 10)}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
