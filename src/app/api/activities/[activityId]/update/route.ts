@@ -4,9 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { getActiveSession } from "@/lib/auth/session";
 import { getSelfAndDescendantActivityIds } from "@/lib/activity-hierarchy";
 
-// FR-04 활동 수정. 등록(create)과 같은 필수 필드 검증을 쓴다. 권한과 잠금 규칙은
-// 상태 전이와 같은 원칙: 그 활동의 managerAccountId만, 그리고 종료·취소된 활동은
-// "수정은 정정 이력"(v0.1 §3.2)이라 이 API에서 막는다(정정 절차는 아직 없음).
+// FR-04 활동 수정. 등록(create)과 같은 필수 필드 완화를 쓴다 — 활동명만
+// 필수, 나머지는 비우면 기본값(목적 빈 문자열·유형 ORG_ACTIVITY·미션
+// 0개·책임자는 수정하는 본인 — 편집은 이미 현재 책임자만 할 수 있어 결국
+// 같은 사람이다). 권한과 잠금 규칙은 상태 전이와 같은 원칙: 그 활동의
+// managerAccountId만, 그리고 종료·취소된 활동은 "수정은 정정 이력"(v0.1
+// §3.2)이라 이 API에서 막는다(정정 절차는 아직 없음).
 export async function POST(request: Request, { params }: { params: Promise<{ activityId: string }> }) {
   const active = await getActiveSession();
   if (!active) {
@@ -38,32 +41,34 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   const budgetBaselineRaw = formData.get("budgetBaseline");
   const approverAccountIdRaw = formData.get("approverAccountId");
 
-  const isValidManagementType =
+  if (typeof title !== "string" || !title.trim()) {
+    return NextResponse.redirect(new URL(`/activities/${activityId}/edit?error=invalid`, request.url));
+  }
+
+  const purposeValue = typeof purpose === "string" ? purpose.trim() : "";
+
+  const managementType: ActivityManagementType =
     typeof managementTypeRaw === "string" &&
-    (Object.values(ActivityManagementType) as string[]).includes(managementTypeRaw);
+    (Object.values(ActivityManagementType) as string[]).includes(managementTypeRaw)
+      ? (managementTypeRaw as ActivityManagementType)
+      : "ORG_ACTIVITY";
+
   const missions = missionValues.filter(
     (value): value is string =>
       typeof value === "string" && (Object.values(Mission) as string[]).includes(value),
   ) as Mission[];
 
-  if (
-    typeof title !== "string" ||
-    !title.trim() ||
-    typeof purpose !== "string" ||
-    !purpose.trim() ||
-    !isValidManagementType ||
-    typeof managerAccountId !== "string" ||
-    !managerAccountId ||
-    missions.length === 0
-  ) {
-    return NextResponse.redirect(new URL(`/activities/${activityId}/edit?error=invalid`, request.url));
-  }
-
-  const manager = await prisma.account.findUnique({ where: { id: managerAccountId } });
-  if (!manager) {
-    return NextResponse.redirect(
-      new URL(`/activities/${activityId}/edit?error=invalid_manager`, request.url),
-    );
+  // 책임자를 비우면 수정하는 본인으로 유지한다 — 편집은 이미 현재 책임자만
+  // 할 수 있으므로(위 forbidden 검사), 결국 같은 계정이다.
+  let managerId = active.account.id;
+  if (typeof managerAccountId === "string" && managerAccountId) {
+    const manager = await prisma.account.findUnique({ where: { id: managerAccountId } });
+    if (!manager) {
+      return NextResponse.redirect(
+        new URL(`/activities/${activityId}/edit?error=invalid_manager`, request.url),
+      );
+    }
+    managerId = manager.id;
   }
 
   const visibility: Visibility =
@@ -110,7 +115,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   const approverAccountId =
     typeof approverAccountIdRaw === "string" && approverAccountIdRaw ? approverAccountIdRaw : null;
   if (approverAccountId) {
-    if (approverAccountId === managerAccountId) {
+    if (approverAccountId === managerId) {
       return NextResponse.redirect(
         new URL(`/activities/${activityId}/edit?error=approver_same_as_manager`, request.url),
       );
@@ -128,10 +133,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       where: { id: activityId },
       data: {
         title: title.trim(),
-        purpose: purpose.trim(),
-        managementType: managementTypeRaw as ActivityManagementType,
+        purpose: purposeValue,
+        managementType,
         missions,
-        managerAccountId,
+        managerAccountId: managerId,
         visibility,
         plannedStartDate,
         plannedEndDate,
@@ -162,10 +167,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
         },
         afterData: {
           title: title.trim(),
-          purpose: purpose.trim(),
-          managementType: managementTypeRaw,
+          purpose: purposeValue,
+          managementType,
           missions,
-          managerAccountId,
+          managerAccountId: managerId,
           visibility,
           plannedStartDate,
           plannedEndDate,

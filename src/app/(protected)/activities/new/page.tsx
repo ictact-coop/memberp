@@ -3,15 +3,21 @@ import { ACTIVITY_OPERATIONS_ROLES, requireRole } from "@/lib/auth/roles";
 import { MANAGEMENT_TYPE_LABELS, MISSION_LABELS, VISIBILITY_LABELS } from "@/lib/activity-labels";
 
 const ERROR_MESSAGES: Record<string, string> = {
-  invalid: "제목·목적·유형·책임자·미션(1개 이상)을 모두 입력하세요.",
+  invalid: "활동명을 입력하세요.",
   invalid_manager: "선택한 책임자 계정을 확인할 수 없습니다.",
   invalid_dates: "종료 예정일은 시작 예정일보다 빠를 수 없습니다.",
   invalid_parent: "선택한 상위 활동을 확인할 수 없습니다.",
   invalid_budget: "예산은 0 이상의 숫자여야 합니다.",
 };
 
-// 활동 등록 — FR-04. v0.1 A01: 유형·미션(1개 이상)·목적·책임자가 필수다.
-// 상위 활동·예산은 선택 입력이다(R1 FR-04 최소 검수 기준 이후 보강).
+// 활동 등록 — FR-04. v0.1 A01은 유형·미션(1개 이상)·목적·책임자까지 필수로
+// 뒀었지만, "활동명만 필수로 해 달라"는 요청으로 나머지는 전부 선택으로
+// 풀었다(v1.1이 강조하는 "1~2분 빠른 기록"과도 맞는 방향). 목적을 비우면
+// 빈 문자열로, 책임자를 고르지 않으면 등록한 본인으로, 유형을 유효하지
+// 않게 보내면 기본값(ORG_ACTIVITY)으로, 미션은 0개로 저장한다 — DB 칼럼
+// 자체는 그대로 NOT NULL이라 값이 아예 없는 게 아니라 "빈 값/기본값"으로
+// 채워지는 것이다(자세한 내용은 /api/activities/create 참고). 상위 활동·
+// 예산은 원래도 선택 입력이었다.
 export default async function NewActivityPage({
   searchParams,
 }: {
@@ -67,18 +73,17 @@ export default async function NewActivityPage({
         </select>
 
         <label htmlFor="purpose" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
-          목적·기대 변화
+          목적·기대 변화 (선택)
         </label>
         <textarea
           id="purpose"
           name="purpose"
           rows={3}
-          required
           style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
         />
 
         <fieldset style={{ border: "1px solid #e0e0e0", padding: 10, marginBottom: 12 }}>
-          <legend style={{ fontSize: 14 }}>미션 (1개 이상)</legend>
+          <legend style={{ fontSize: 14 }}>미션</legend>
           {Object.entries(MISSION_LABELS).map(([value, label]) => (
             <label key={value} style={{ display: "block", fontSize: 14, padding: "4px 0" }}>
               <input type="checkbox" name="missions" value={value} /> {label}
@@ -116,14 +121,15 @@ export default async function NewActivityPage({
         />
 
         <label htmlFor="managerAccountId" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
-          책임자
+          책임자 (선택)
         </label>
         <select
           id="managerAccountId"
           name="managerAccountId"
-          required
+          defaultValue=""
           style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
         >
+          <option value="">선택 안 함 (등록한 본인이 책임자가 됨)</option>
           {accounts.map((account) => (
             <option key={account.id} value={account.id}>
               {account.email ?? account.phone} {account.subject?.name ? `(${account.subject.name})` : ""}
