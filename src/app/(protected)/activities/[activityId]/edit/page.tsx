@@ -5,7 +5,7 @@ import { MANAGEMENT_TYPE_LABELS, MISSION_LABELS, VISIBILITY_LABELS } from "@/lib
 import { getSelfAndDescendantActivityIds } from "@/lib/activity-hierarchy";
 
 const ERROR_MESSAGES: Record<string, string> = {
-  invalid: "제목·목적·유형·책임자·미션(1개 이상)을 모두 입력하세요.",
+  invalid: "활동명을 입력하세요.",
   invalid_manager: "선택한 책임자 계정을 확인할 수 없습니다.",
   invalid_approver: "선택한 결재 위임 대상 계정을 확인할 수 없습니다.",
   approver_same_as_manager: "결재 위임 대상은 책임자 본인과 다른 계정이어야 합니다.",
@@ -96,19 +96,18 @@ export default async function EditActivityPage({
         </select>
 
         <label htmlFor="purpose" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
-          목적·기대 변화
+          목적·기대 변화 (선택)
         </label>
         <textarea
           id="purpose"
           name="purpose"
           rows={3}
-          required
           defaultValue={activity.purpose}
           style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
         />
 
         <fieldset style={{ border: "1px solid #e0e0e0", padding: 10, marginBottom: 12 }}>
-          <legend style={{ fontSize: 14 }}>미션 (1개 이상)</legend>
+          <legend style={{ fontSize: 14 }}>미션</legend>
           {Object.entries(MISSION_LABELS).map(([value, label]) => (
             <label key={value} style={{ display: "block", fontSize: 14, padding: "4px 0" }}>
               <input
@@ -153,12 +152,11 @@ export default async function EditActivityPage({
         />
 
         <label htmlFor="managerAccountId" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
-          책임자
+          책임자 (선택)
         </label>
         <select
           id="managerAccountId"
           name="managerAccountId"
-          required
           defaultValue={activity.managerAccountId}
           style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
         >

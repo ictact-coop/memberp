@@ -5,9 +5,13 @@ import { getActiveSession } from "@/lib/auth/session";
 import { ACTIVITY_OPERATIONS_ROLES, hasAnyRole } from "@/lib/auth/roles";
 import { nextDisplayId } from "@/lib/display-id";
 
-// FR-04 활동 등록. v0.1 A01: 관리유형·미션(1개 이상)·목적·책임자는 필수.
-// 새 활동은 항상 "기획" 상태로 시작한다(BR: 승인 절차를 건너뛰고 곧바로
-// 진행/완료 상태로 만들 수 없다) — 그래서 상태는 폼 입력을 받지 않는다.
+// FR-04 활동 등록. v0.1 A01은 관리유형·미션(1개 이상)·목적·책임자까지
+// 필수로 뒀었지만, "활동명만 필수로 해 달라"는 요청으로 나머지는 선택이
+// 됐다 — DB 칼럼 자체는 여전히 NOT NULL이라 비워 보내면 저장할 값을
+// 여기서 채운다: 목적은 빈 문자열, 유형은 잘못됐거나 없으면 ORG_ACTIVITY,
+// 미션은 0개, 책임자는 등록한 본인. 새 활동은 항상 "기획" 상태로
+// 시작한다(BR: 승인 절차를 건너뛰고 곧바로 진행/완료 상태로 만들 수
+// 없다) — 그래서 상태는 폼 입력을 받지 않는다.
 export async function POST(request: Request) {
   const active = await getActiveSession();
   if (!active) {
@@ -29,30 +33,32 @@ export async function POST(request: Request) {
   const parentActivityIdRaw = formData.get("parentActivityId");
   const budgetBaselineRaw = formData.get("budgetBaseline");
 
-  const isValidManagementType =
+  if (typeof title !== "string" || !title.trim()) {
+    return NextResponse.redirect(new URL("/activities/new?error=invalid", request.url));
+  }
+
+  const purposeValue = typeof purpose === "string" ? purpose.trim() : "";
+
+  const managementType: ActivityManagementType =
     typeof managementTypeRaw === "string" &&
-    (Object.values(ActivityManagementType) as string[]).includes(managementTypeRaw);
+    (Object.values(ActivityManagementType) as string[]).includes(managementTypeRaw)
+      ? (managementTypeRaw as ActivityManagementType)
+      : "ORG_ACTIVITY";
+
   const missions = missionValues.filter(
     (value): value is string =>
       typeof value === "string" && (Object.values(Mission) as string[]).includes(value),
   ) as Mission[];
 
-  if (
-    typeof title !== "string" ||
-    !title.trim() ||
-    typeof purpose !== "string" ||
-    !purpose.trim() ||
-    !isValidManagementType ||
-    typeof managerAccountId !== "string" ||
-    !managerAccountId ||
-    missions.length === 0
-  ) {
-    return NextResponse.redirect(new URL("/activities/new?error=invalid", request.url));
-  }
-
-  const manager = await prisma.account.findUnique({ where: { id: managerAccountId } });
-  if (!manager) {
-    return NextResponse.redirect(new URL("/activities/new?error=invalid_manager", request.url));
+  // 책임자를 고르지 않으면 등록한 본인이 책임자가 된다 — managerAccountId는
+  // DB에서 여전히 필수(NOT NULL)라 "아무도 없음"은 저장할 수 없다.
+  let managerId = active.account.id;
+  if (typeof managerAccountId === "string" && managerAccountId) {
+    const manager = await prisma.account.findUnique({ where: { id: managerAccountId } });
+    if (!manager) {
+      return NextResponse.redirect(new URL("/activities/new?error=invalid_manager", request.url));
+    }
+    managerId = manager.id;
   }
 
   const visibility: Visibility =
@@ -89,10 +95,10 @@ export async function POST(request: Request) {
       data: {
         displayId,
         title: title.trim(),
-        purpose: purpose.trim(),
-        managementType: managementTypeRaw as ActivityManagementType,
+        purpose: purposeValue,
+        managementType,
         missions,
-        managerAccountId,
+        managerAccountId: managerId,
         visibility,
         plannedStartDate,
         plannedEndDate,
