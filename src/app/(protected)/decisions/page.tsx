@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
 import { DECISION_ROLES, hasAnyRole } from "@/lib/auth/roles";
 import { ACTIVITY_STATUS_BADGE_TONE, ACTIVITY_STATUS_LABELS } from "@/lib/activity-labels";
+import { activityVisibilityWhere } from "@/lib/visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +13,12 @@ export const dynamic = "force-dynamic";
 // 회의 목록(회의 분류 라운드): domain="ACTIVITY_MEETING" 분류가 붙은 활동을
 // "회의"로 본다 — 활동에 그 분류를 붙이는 화면은 활동 상세의 "회의" 절이고,
 // 여기서는 그렇게 등록된 회의를 모아 보여주고 각 회의에 딸린 결정 수를 센다.
+// 이 목록도 /activities와 같은 가시성 필터(FR-25)를 쓴다 — 결정에 딸린
+// `decision.activity` 쪽(아래 목록)은 Decision 자체에 visibility가 없어
+// 이번 라운드에서는 다루지 않는다(알려진 남은 범위, 문서 참고).
 export default async function DecisionsPage() {
   const active = await requireActiveSession();
+  const visibilityWhere = await activityVisibilityWhere(active.account.id);
   const [decisions, meetings, canCreate] = await Promise.all([
     prisma.decision.findMany({
       where: { archivedAt: null },
@@ -30,6 +35,7 @@ export default async function DecisionsPage() {
         archivedAt: null,
         supersededByActivityId: null,
         classifications: { some: { classification: { domain: "ACTIVITY_MEETING", active: true } } },
+        ...visibilityWhere,
       },
       select: {
         id: true,

@@ -9,6 +9,7 @@ import {
   EVIDENCE_LEVEL_LABELS,
 } from "@/lib/contribution-labels";
 import { ATTACHMENT_ACCEPT_ATTR, ATTACHMENT_MAX_SIZE_BYTES } from "@/lib/attachment-storage";
+import { activityVisibilityWhere } from "@/lib/visibility";
 
 const ERROR_MESSAGES: Record<string, string> = {
   no_subject: "계정에 연결된 사람 정보가 없습니다. 사무국에 문의하세요.",
@@ -145,9 +146,13 @@ export default async function NewContributionPage({
     ? initial.target.slice("activity:".length)
     : null;
 
+  // FR-25(가시성 필터 적용 라운드): 기록 대상 활동 목록도 제목·존재 정보가
+  // 새어 나가지 않도록 /activities 목록과 같은 가시성 필터를 쓴다.
+  const activityVisibility = await activityVisibilityWhere(active.account.id);
+
   const [activities, needs, tasks, attachments, tagOptions] = await Promise.all([
     prisma.activity.findMany({
-      where: { archivedAt: null, supersededByActivityId: null },
+      where: { archivedAt: null, supersededByActivityId: null, ...activityVisibility },
       orderBy: { createdAt: "desc" },
       take: 50,
       select: { id: true, title: true },
