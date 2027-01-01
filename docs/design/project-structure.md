@@ -2672,18 +2672,51 @@ v1.1 개발계획서가 조합원 열람 확대 전 선행 조건(FR-25, "출시
 - **남겨 둔 범위**: `Decision` 자체에는 `visibility` 필드가 없어, `/decisions`
   목록의 "결정" 절이 보여주는 `decision.activity`(연결된 회의 제목)는
   이번에 다루지 않았다 — 결정에도 공개범위 개념이 필요한지는 별도 설계
-  질문으로 남긴다. Need·Deliverable·Subject의 visibility도 마찬가지로
-  다음 라운드 범위.
+  질문으로 남긴다. Need·Deliverable의 visibility는 바로 다음 절에서
+  이어서 메웠다. Subject는 그 절의 "남겨 둔 범위"에 이유를 적어 뒀다.
+
+## 가시성 필터 적용 — Need·Deliverable (FR-25 2단계)
+
+"Need·Deliverable·Subject도 같은 가시성 필터로 마저 메워 달라"는 요청으로
+FR-25 1단계(Activity)를 이어간다. 같은 `src/lib/visibility.ts`에
+`needVisibilityWhere`·`deliverableVisibilityWhere`를 추가했고, 적용
+방식(목록·상세가 같은 WHERE 조각 재사용, 허용 안 되면 404)은 Activity와
+동일하다.
+
+- **Need는 참여 배정 개념이 없어 TEAM과 RESTRICTED가 같은 허용 범위를
+  쓴다**: 담당자(`assigneeAccountId`)·접수자 본인(`raisedBySubjectId`)·
+  대상자 본인(`beneficiarySubjectId`)·운영 역할(`ACTIVITY_OPERATIONS_ROLES`)
+  만 — Activity처럼 "참여 배정자에게는 TEAM까지 더 열어준다"는 단계가
+  없다. 있지도 않은 개념을 억지로 만들어 넣기보다, 실제 데이터 모양 그대로
+  반영했다. `scopeType=ACTIVITY` 같은 전용 권한 부여 범위도 Need에는
+  없어 그 조건은 아예 뺐다.
+- **Deliverable은 연결된 활동(선택)이 있으면 그 활동의 팀을 그대로
+  물려받는다**: 작성자(`authorSubjectId`) 본인·운영 역할
+  (`DELIVERABLE_ROLES`)은 항상 보고, `activityId`가 채워져 있으면 그
+  활동의 책임자·결재 위임자는 전 등급을, 수락·진행 중인 참여 배정자는
+  TEAM 등급을 본다 — Activity의 TEAM 허용 범위를 그대로 재사용한
+  셈이다. 활동이 없는 결과물(조합 차원에서 직접 등록한 자료 등)은
+  작성자 본인·운영 역할로만 좁아진다. `Deliverable.visibility` 기본값이
+  `PENDING_REVIEW`라 이 필터가 없으면 대부분의 결과물이 원래는 숨어
+  있어야 할 데이터였다.
+- **Subject는 이번에 다루지 않았다 — 같은 종류의 노출 경로가 없다**:
+  Activity·Need·Deliverable은 모두 "로그인한 조합원 누구나 보는"
+  목록·상세 화면이 있어 그 화면이 그대로 공백이었다. Subject는 다시
+  확인해 보니 목록(`/admin/subjects`)과 상세(`/admin/subjects/[id]`)
+  모두 처음부터 `SECRETARIAT`/`SYSTEM_ADMIN` 전용이라, 일반 조합원이
+  직접 열람할 화면 자체가 없다 — 지금 남은 위험은 Activity·Need·
+  Deliverable·Decision·Resource 같은 다른 레코드의 표시에 사람 이름이
+  끼워져 나오는 간접 노출뿐이고, 이건 "목록·상세에 WHERE 한 줄 추가"로
+  풀리는 문제가 아니라 그 각각의 표시 로직을 따로 들여다봐야 하는
+  별개의 작업이라 이번 라운드 범위 밖으로 남겼다.
 
 ## 아직 없는 것 (의도적으로 비워둠)
 
-- **Need·Deliverable·Subject의 가시성 필터**: "가시성 필터 적용 —
-  Activity(FR-25 1단계)" 절에서 Activity 하나만 메웠다. 같은 `visibility`
-  필드를 가진 Need·Deliverable·Subject는 아직 목록·상세 조회가
-  `archivedAt`만 거르고 공개범위는 보지 않는다 — v1.1 개발계획서의 FR-25
-  선행 조건을 완전히 충족하려면 다음 라운드에서 같은 원칙(공통 WHERE
-  조각을 목록·상세가 재사용)으로 이어서 메워야 한다. `Decision` 자체는
-  `visibility` 필드가 아예 없어, 필요하다면 필드 추가부터 시작해야 한다.
+- **Subject의 가시성 필터**: 위 "가시성 필터 적용 — Need·Deliverable
+  (FR-25 2단계)" 절의 "남겨 둔 범위" 참고 — Subject 자체를 직접 열람하는
+  화면이 없어 급하지 않지만, 다른 레코드에 사람 이름이 끼워져 나오는
+  간접 노출은 아직 남아 있다. `Decision` 자체는 `visibility` 필드가
+  아예 없어, 필요하다면 필드 추가부터 시작해야 한다.
 - **역할별 홈 화면의 나머지**: 홈 화면에 담당자·운영 역할용 요약 카드는 이제
   있다("내 홈 화면" 절 참고). v0.1 §4.5(사업 책임자 화면의 예산·청구·성과
   탭)·§4.2(사무국 홈의 마감·지연 청구 등)가 그리는 전체 구성은 계약·청구·
@@ -3685,3 +3718,18 @@ npm run dev                  # http://localhost:3000
     "회의" 목록 모두 `RESTRICTED` 활동 제목이 전혀 새지 않으면서 `MEMBER`
     활동은 그대로 나타남을 확인. `npm run lint`, `next build` 통과.
     검증 후 테스트 데이터 삭제.
+  - 가시성 필터 적용 — Need·Deliverable(FR-25 2단계,
+    `needVisibilityWhere`·`deliverableVisibilityWhere`): 스키마 변경
+    없음. 실제 `npm run dev` 서버에 세션 쿠키를 실어 확인 — Need: 일반
+    계정은 `/needs` 목록에서 `MEMBER` 상담만 보임; 그 상담의 담당자
+    (`assigneeAccountId`)는 `PENDING_REVIEW`·`RESTRICTED` 상담까지 전부
+    봄; 상담을 직접 접수한 사람(`raisedBySubjectId`) 본인은 자기
+    `RESTRICTED` 상담은 보이지만 남의 `RESTRICTED` 상담은 안 보임;
+    `SECRETARIAT` 역할 보유 계정은 전부 봄; `RESTRICTED` 상담 상세
+    직접 URL 접근은 일반 계정에게 404. Deliverable: 일반 계정은
+    `/deliverables` 목록에서 `MEMBER` 결과물만 보임(기본값이
+    `PENDING_REVIEW`라 대부분 안 보이는 게 맞는 동작); 작성자
+    (`authorSubjectId`) 본인은 자기 `PENDING_REVIEW`·`RESTRICTED`
+    결과물도 전부 봄; `RESTRICTED` 결과물 상세 직접 URL 접근은 일반
+    계정에게 404, 작성자 본인에게는 정상 접근. `npm run lint`,
+    `next build` 통과. 검증 후 테스트 데이터 삭제.

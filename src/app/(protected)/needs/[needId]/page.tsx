@@ -12,6 +12,7 @@ import {
 } from "@/lib/need-labels";
 import { NEED_TRANSITION_LABELS, availableNeedTransitions } from "@/lib/need-status";
 import { ATTACHMENT_ACCEPT_ATTR, ATTACHMENT_MAX_SIZE_BYTES } from "@/lib/attachment-storage";
+import { needVisibilityWhere } from "@/lib/visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -44,8 +45,11 @@ export default async function NeedDetailPage({
   const { needId } = await params;
   const { error } = await searchParams;
 
-  const need = await prisma.need.findUnique({
-    where: { id: needId },
+  // FR-25(가시성 필터 적용 라운드): 활동 상세와 같은 원칙 — 허용되지
+  // 않으면 존재를 드러내지 않도록 404와 구분 없이 처리한다.
+  const visibilityWhere = await needVisibilityWhere(active.account.id);
+  const need = await prisma.need.findFirst({
+    where: { id: needId, ...visibilityWhere },
     include: {
       raisedBySubject: { select: { name: true } },
       beneficiarySubject: { select: { name: true } },

@@ -1,6 +1,6 @@
 import type { AssignmentStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { ACTIVITY_OPERATIONS_ROLES, getActiveRoles } from "@/lib/auth/roles";
+import { ACTIVITY_OPERATIONS_ROLES, DELIVERABLE_ROLES, getActiveRoles } from "@/lib/auth/roles";
 
 // 공통 서버 가시성 함수(v1.1 개발계획서 FR-25) — Activity.visibility는 저장·
 // 표시만 되고 실제 열람 차단은 어디에서도 하지 않던 기존 한계를 메운다.
@@ -56,6 +56,69 @@ export async function activityVisibilityWhere(accountId: string): Promise<Prisma
               visibility: "TEAM" as const,
               assignments: {
                 some: { subjectId, status: { in: ["ACCEPTED", "IN_PROGRESS"] as AssignmentStatus[] } },
+              },
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
+// 상담·수요(Need)는 Activity와 달리 참여 배정 개념이 없다 — 그래서 TEAM
+// 등급도 PENDING_REVIEW·RESTRICTED와 같은 허용 범위(담당자·접수자 본인·
+// 대상자 본인·운영 역할)로 둔다. Need에는 scopeType=ACTIVITY 같은 전용
+// 권한 부여 범위도 없어 그 조건은 뺐다.
+export async function needVisibilityWhere(accountId: string): Promise<Prisma.NeedWhereInput> {
+  const [roles, account] = await Promise.all([
+    getActiveRoles(accountId),
+    prisma.account.findUnique({ where: { id: accountId }, select: { subjectId: true } }),
+  ]);
+
+  if (roles.some((role) => ACTIVITY_OPERATIONS_ROLES.includes(role))) {
+    return {};
+  }
+
+  const subjectId = account?.subjectId ?? null;
+
+  return {
+    OR: [
+      { visibility: "MEMBER" },
+      { assigneeAccountId: accountId },
+      ...(subjectId ? [{ raisedBySubjectId: subjectId }, { beneficiarySubjectId: subjectId }] : []),
+    ],
+  };
+}
+
+// 결과물(Deliverable)은 작성자(Subject)와 연결된 활동(선택)을 갖는다. 활동이
+// 있으면 그 활동의 책임자·결재 위임자·참여 배정자까지 같은 자격으로 본다
+// (Activity의 TEAM 허용 범위를 그대로 따라간 것) — 활동이 없는 결과물은
+// 작성자 본인·운영 역할로만 좁아진다.
+export async function deliverableVisibilityWhere(accountId: string): Promise<Prisma.DeliverableWhereInput> {
+  const [roles, account] = await Promise.all([
+    getActiveRoles(accountId),
+    prisma.account.findUnique({ where: { id: accountId }, select: { subjectId: true } }),
+  ]);
+
+  if (roles.some((role) => DELIVERABLE_ROLES.includes(role))) {
+    return {};
+  }
+
+  const subjectId = account?.subjectId ?? null;
+
+  return {
+    OR: [
+      { visibility: "MEMBER" },
+      ...(subjectId ? [{ authorSubjectId: subjectId }] : []),
+      { activity: { managerAccountId: accountId } },
+      { activity: { approverAccountId: accountId } },
+      ...(subjectId
+        ? [
+            {
+              visibility: "TEAM" as const,
+              activity: {
+                assignments: {
+                  some: { subjectId, status: { in: ["ACCEPTED", "IN_PROGRESS"] as AssignmentStatus[] } },
+                },
               },
             },
           ]

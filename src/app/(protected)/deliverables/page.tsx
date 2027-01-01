@@ -3,16 +3,20 @@ import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
 import { DELIVERABLE_ROLES, hasAnyRole } from "@/lib/auth/roles";
 import { VISIBILITY_LABELS } from "@/lib/activity-labels";
+import { deliverableVisibilityWhere } from "@/lib/visibility";
 
 export const dynamic = "force-dynamic";
 
-// 결과물·지식 목록 — FR-17. 활동·결정·자원과 같은 원칙으로 조회는 로그인한
-// 누구나, 등록·공개범위 결정은 DELIVERABLE_ROLES만 할 수 있다.
+// 결과물·지식 목록 — FR-17 + FR-25(가시성 필터 적용 라운드). 활동·결정·자원과
+// 같은 원칙으로 조회는 로그인한 누구나, 등록·공개범위 결정은 DELIVERABLE_ROLES만
+// 할 수 있다. `deliverableVisibilityWhere`로 실제 visibility 등급에 따른
+// 필터를 건다(기본값이 PENDING_REVIEW라 원래 대부분 숨겨져야 하는 데이터였다).
 export default async function DeliverablesPage() {
   const active = await requireActiveSession();
+  const visibilityWhere = await deliverableVisibilityWhere(active.account.id);
   const [deliverables, canManage] = await Promise.all([
     prisma.deliverable.findMany({
-      where: { archivedAt: null },
+      where: { archivedAt: null, ...visibilityWhere },
       include: {
         typeClassification: { select: { label: true } },
         authorSubject: { select: { name: true } },
