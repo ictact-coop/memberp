@@ -298,7 +298,7 @@ export default async function HomePage() {
       )}
 
       {noticePost && (
-        <p className="notice-banner" style={{ marginTop: unreadNotificationCount > 0 ? 8 : 0 }}>
+        <p className="notice-info" style={{ marginTop: unreadNotificationCount > 0 ? 8 : 0 }}>
           공지 · {noticePost.title}{" "}
           <Link href={`/posts/${noticePost.id}`}>자세히 보기 →</Link>
         </p>

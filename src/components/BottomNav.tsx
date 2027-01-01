@@ -31,15 +31,15 @@ export function BottomNav() {
         bottom: 0,
         left: 0,
         right: 0,
-        background: "var(--color-primary)",
-        borderTop: "3px solid var(--color-accent)",
-        boxShadow: "0 -4px 16px rgba(0,0,0,0.18)",
+        background: "#fbfcfa",
+        borderTop: "1px solid var(--color-border)",
+        boxShadow: "0 -4px 16px rgba(32,53,42,0.06)",
       }}
     >
-      {/* main의 max-width(720px)에 맞춰 중앙 정렬한다 — 넓은 화면에서 어두운
-          바가 가운데 콘텐츠와 분리된 채 화면 끝까지 늘어나 눈에 덜 띄는
-          문제를 줄인다. */}
-      <div style={{ display: "flex", maxWidth: 720, margin: "0 auto" }}>
+      {/* main의 max-width(720px)에 맞춰 중앙 정렬한다 — 넓은 화면에서 바가
+          가운데 콘텐츠와 분리된 채 화면 끝까지 늘어나 눈에 덜 띄는 문제를
+          줄인다. */}
+      <div style={{ display: "flex", maxWidth: 720, margin: "0 auto", padding: "6px 3px" }}>
         {NAV_ITEMS.map((item) => {
           const active =
             item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
@@ -50,11 +50,14 @@ export function BottomNav() {
               style={{
                 flex: 1,
                 textAlign: "center",
-                padding: "10px 4px 12px",
+                padding: "8px 4px",
+                margin: "0 2px",
+                borderRadius: 10,
                 fontSize: 12,
                 textDecoration: "none",
                 fontWeight: active ? 700 : 500,
-                color: active ? "var(--color-accent)" : "rgba(255,255,255,0.8)",
+                color: active ? "var(--color-primary)" : "#59675f",
+                background: active ? "var(--color-accent)" : "transparent",
               }}
             >
               {item.label}

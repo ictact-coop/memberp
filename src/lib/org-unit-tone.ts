@@ -1,4 +1,7 @@
-const TONES = ["green", "blue", "yellow", "gray"] as const;
+// 와이어프레임 시안의 활동단위 알약 4색(회색연두/파랑/호박/보라)을 그대로
+// 쓴다 — 녹색은 이 앱에서 강조(버튼·활성 메뉴 등)로 이미 쓰고 있어 단위
+// 구분색 순환에서는 뺐다.
+const TONES = ["gray", "blue", "yellow", "purple"] as const;
 export type BadgeTone = (typeof TONES)[number];
 
 // 활동단위별 배지 색 — 단위 목록이 고정돼 있지 않아(운영자가 자유롭게
