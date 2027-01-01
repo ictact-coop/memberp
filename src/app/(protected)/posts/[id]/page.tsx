@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
 import { canPublishForOrgUnit } from "@/lib/member-post-roles";
 import { memberPostVisibilityWhere } from "@/lib/visibility";
+import { recordPostView } from "@/lib/participation-points";
 import {
   POST_EVENT_STATUS_BADGE_TONE,
   POST_EVENT_STATUS_LABELS,
@@ -50,6 +51,8 @@ export default async function PostDetailPage({
   if (!post) {
     notFound();
   }
+
+  await recordPostView(active.account.id, post);
 
   const isAuthor = post.authorAccountId === active.account.id;
   const canManage = isAuthor || (await canPublishForOrgUnit(active.account.id, post.organizationSubjectId));

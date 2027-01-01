@@ -17,10 +17,21 @@ export default async function MyParticipationPage({
   const active = await requireActiveSession();
   const { error } = await searchParams;
 
+  // 열람 참여 포인트(FR-34)는 Subject 연결과 무관하다 — 계정만 있으면
+  // 쌓인다. 개수만 보여준다: 누구와도 비교하지 않고(순위 없음), 조건도
+  // 없다(최소 기준 없음) — v1.1 5절이 반복해서 강조하는 제약이다.
+  const readPostCount = await prisma.participationPoint.count({ where: { accountId: active.account.id } });
+
   if (!active.account.subjectId) {
     return (
       <section>
         <h1 style={{ fontSize: 20 }}>내 참여</h1>
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div style={{ fontWeight: 600 }}>열람 참여</div>
+          <p style={{ fontSize: 13, color: "var(--color-text-muted)", margin: "4px 0 0" }}>
+            지금까지 읽은 공유글 {readPostCount}건. 순위·최소 기준 없이 참고용으로만 쌓입니다.
+          </p>
+        </div>
         <p style={{ color: "var(--color-danger)" }}>{ERROR_MESSAGES.no_subject}</p>
       </section>
     );
@@ -38,6 +49,14 @@ export default async function MyParticipationPage({
       {error && ERROR_MESSAGES[error] && (
         <p style={{ color: "var(--color-danger)" }}>{ERROR_MESSAGES[error]}</p>
       )}
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div style={{ fontWeight: 600 }}>열람 참여</div>
+        <p style={{ fontSize: 13, color: "var(--color-text-muted)", margin: "4px 0 0" }}>
+          지금까지 읽은 공유글 {readPostCount}건. 순위·최소 기준 없이 참고용으로만 쌓입니다.
+        </p>
+      </div>
+
       <p style={{ marginTop: 4 }}>
         <Link href="/activities" style={{ fontWeight: 600 }}>
           참여할 일 둘러보기 →
