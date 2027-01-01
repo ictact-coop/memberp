@@ -18,7 +18,10 @@ export async function buildMenuGroups(accountId: string): Promise<MenuGroup[]> {
   return [
     {
       title: "소식",
-      links: [{ href: "/posts", label: "공유글", description: "활동단위가 조합원에게 공유한 소식·일정" }],
+      links: [
+        { href: "/posts", label: "공유글", description: "활동단위가 조합원에게 공유한 소식·일정" },
+        { href: "/org-units", label: "활동단위", description: "단위별 소식과 주관 활동 모아보기" },
+      ],
     },
     {
       title: "참여하기",

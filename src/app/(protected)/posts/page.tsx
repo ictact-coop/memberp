@@ -21,7 +21,7 @@ export default async function PostsPage() {
   ]);
   const items = await prisma.memberPost.findMany({
     where: { archivedAt: null, ...visibilityWhere },
-    include: { organizationSubject: { select: { name: true } } },
+    include: { organizationSubject: { select: { id: true, name: true } } },
     orderBy: { createdAt: "desc" },
     take: 50,
   });
@@ -49,7 +49,9 @@ export default async function PostsPage() {
           {items.map((post) => (
             <li key={post.id} className="card">
               <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
-                {post.displayId} · {post.organizationSubject.name} · {POST_KIND_LABELS[post.kind]}
+                {post.displayId} ·{" "}
+                <Link href={`/org-units/${post.organizationSubject.id}`}>{post.organizationSubject.name}</Link> ·{" "}
+                {POST_KIND_LABELS[post.kind]}
               </div>
               <div style={{ fontWeight: 600, margin: "2px 0" }}>
                 <Link href={`/posts/${post.id}`}>{post.title}</Link>{" "}
