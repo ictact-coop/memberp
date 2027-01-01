@@ -76,10 +76,11 @@ export const FINANCE_ROLES: PermissionRole[] = ["FINANCE", "SYSTEM_ADMIN"];
 export const INDICATOR_ROLES: PermissionRole[] = ["SECRETARIAT", "SYSTEM_ADMIN"];
 
 // 결과물·지식(FR-17) 등록·공개범위 검토 — 자원·지표와 같은 운영 전반
-// 권한. 조회(목록·상세)는 로그인한 누구나 가능하다 — Activity·Need·
-// Subject의 visibility와 같은 원칙으로, 공개범위는 저장·표시만 하고
-// 실제 접근 차단은 아직 어디에서도 하지 않는다(이 코드베이스 전체의
-// 기존 한계이며 이번에 새로 만들지 않는다).
+// 권한. 조회(목록·상세)는 로그인한 누구나 가능하다 — Deliverable·Need·
+// Subject의 visibility는 아직 저장·표시만 하고 실제 접근 차단은 하지
+// 않는다(v1.1 FR-25가 지적한 기존 한계. Activity는 `src/lib/visibility.ts`
+// `activityVisibilityWhere`로 1단계 적용을 마쳤다 — "가시성 필터 적용
+// — Activity(FR-25 1단계)" 절 참고. 나머지 모델은 다음 라운드 범위).
 export const DELIVERABLE_ROLES: PermissionRole[] = ["SECRETARIAT", "SYSTEM_ADMIN"];
 
 // 담당자 확인함(/review)은 두 가지 방식 중 하나로 접근 자격을 얻는다:

@@ -2426,11 +2426,12 @@ v1.0 §4 "지식 축적:
   (`DeliverableReuse`, 나중에 다른 활동에서 가져다 쓴 기록)를 구분했다
   — 같은 결과물·활동 조합은 유일 제약으로 중복 등록을 막는다(실제로
   중복 등록을 시도해 거부됨을 확인했다 — 검증 이력 참고).
-- **공개범위는 저장·표시만 한다**: Activity·Need·Subject의 visibility와
-  같은 한계 — 실제 접근 차단(예: RESTRICTED를 누가 못 보게 막는 것)은
-  이 코드베이스 어디에도 아직 없고, 이번에도 새로 만들지 않았다. 아래
-  "결과물 실제 파일 첨부"의 다운로드 권한도 그래서 visibility를 보지
-  않고 활동·상담 첨부와 같은 "담당 권한" 기준으로만 가린다.
+- **공개범위는 저장·표시만 한다**: Need·Subject와 같은 한계 — 실제 접근
+  차단(예: RESTRICTED를 누가 못 보게 막는 것)은 이번에도 새로 만들지
+  않았다(Activity는 이후 "가시성 필터 적용 — Activity(FR-25 1단계)"
+  절에서 따로 적용했다 — Deliverable은 그 범위 밖). 아래 "결과물 실제
+  파일 첨부"의 다운로드 권한도 그래서 visibility를 보지 않고 활동·상담
+  첨부와 같은 "담당 권한" 기준으로만 가린다.
 - **권한은 `DELIVERABLE_ROLES`(`SECRETARIAT`·`SYSTEM_ADMIN`)**: 자원·
   지표와 같은 운영 전반 권한. 조회는 로그인한 누구나 가능하다.
 - **결과물 실제 파일 첨부**: 활동·상담·기여 첨부(ADR-0004)와 같은 저장
@@ -2628,8 +2629,61 @@ R2·R3를 끝낸 뒤 R4로 넘어간 조각. FR-23 핵심 검수 기준("활동 
 흐름 전체는 실제로 DB에 붙여 스택이 동작하는지 확인했고, 나머지 화면의 데이터 연동은
 이후 작업이다.
 
+## 가시성 필터 적용 — Activity (FR-25 1단계, "공동체IT 조합원 활동공유·참여 시스템
+개발계획서 v1.1" 대응)
+
+v1.1 개발계획서가 조합원 열람 확대 전 선행 조건(FR-25, "출시 관문")으로
+못박은 문제: `Activity.visibility`(공개검토대기/조합원공개/담당팀만/제한)는
+저장·표시만 되고 실제 조회 차단이 없었다 — `DELIVERABLE_ROLES` 주석·
+`/activities` 목록의 "인증·권한이 붙기 전까지는 임시로 전부 보여준다"는
+기존 스켈레톤 주석이 이를 그대로 인정하고 있었다. 실제로 코드를 다시
+읽어 확인한 구체적 공백: `/activities`·`/needs`·`/deliverables` 목록과
+`/calendar`의 활동 조회 모두 `archivedAt`만 거르고 `visibility`는 전혀
+보지 않았다.
+
+이번 라운드는 그중 **Activity 하나만** 공통 서버 가시성 함수로 메운다
+(v1.1이 직접 권고한 "소식/달력/댓글/검색에 공통 서버 가시성 함수를
+쓴다" 원칙). Need·Deliverable·Subject는 같은 문제가 남아 있고 다음
+라운드 범위다(아래 "아직 없는 것"에도 남겨 둠).
+
+- **하나의 WHERE 조각을 목록·상세·달력이 전부 재사용한다**
+  (`src/lib/visibility.ts`의 `activityVisibilityWhere(accountId)`):
+  목록 조회는 그 조각을 기존 `where`에 그대로 끼워 넣고, 상세 조회는
+  `findUnique`를 `findFirst({ where: { id, ...그 조각 } })`로 바꿔 같은
+  조각에 `id`만 더한다 — 허용되지 않으면 결과가 없어 존재 자체를 드러내지
+  않는다(무단 조회와 404를 구분할 수 없게). 목록·상세가 서로 다른 로직을
+  쓰면 한쪽만 고치고 잊어버리는 어긋남이 생기기 쉬워, 아예 로직을 한 곳
+  에만 두는 쪽을 택했다.
+- **등급별 허용 범위**: `MEMBER`(조합원 공개)는 로그인한 조합원 누구나.
+  `PENDING_REVIEW`(공개 검토 대기)·`RESTRICTED`(제한)는 그 활동의
+  책임자·결재 위임자·운영 역할(`ACTIVITY_OPERATIONS_ROLES`)·그 활동에
+  범위가 지정된 권한 부여(`PermissionGrant` `scopeType=ACTIVITY`)만.
+  `TEAM`(담당팀만)은 위 전부에 더해 수락되었거나 진행 중인 참여
+  배정자(`ActivityAssignment.status`)까지. 운영 역할 보유자는
+  `/review` 등 기존 화면과 같은 원칙으로 전체를 본다(빈 `{}` WHERE).
+- **적용한 네 읽기 경로**: `/activities` 목록, `/activities/[activityId]`
+  상세, `/calendar`의 활동 조회(날짜 범위 조건이 이미 최상위 `OR`을 쓰고
+  있어 가시성 조건과는 `AND`로 감싸 합쳤다 — 같은 객체에 `OR` 키 두 개를
+  못 쓰므로), `/my/contributions/new`의 "기록 대상" 드롭다운(역할 제한
+  없이 로그인한 조합원 누구나 여는 화면이라 제목이 새는 걸 막아야 했다)과
+  `/decisions`의 "회의" 목록(같은 이유). `/decisions/new`는 손대지
+  않았다 — `DECISION_ROLES` 자체가 이미 `ACTIVITY_OPERATIONS_ROLES`의
+  부분집합이라 들어오는 사람은 항상 전체를 보는 쪽이라 고칠 게 없었다.
+- **남겨 둔 범위**: `Decision` 자체에는 `visibility` 필드가 없어, `/decisions`
+  목록의 "결정" 절이 보여주는 `decision.activity`(연결된 회의 제목)는
+  이번에 다루지 않았다 — 결정에도 공개범위 개념이 필요한지는 별도 설계
+  질문으로 남긴다. Need·Deliverable·Subject의 visibility도 마찬가지로
+  다음 라운드 범위.
+
 ## 아직 없는 것 (의도적으로 비워둠)
 
+- **Need·Deliverable·Subject의 가시성 필터**: "가시성 필터 적용 —
+  Activity(FR-25 1단계)" 절에서 Activity 하나만 메웠다. 같은 `visibility`
+  필드를 가진 Need·Deliverable·Subject는 아직 목록·상세 조회가
+  `archivedAt`만 거르고 공개범위는 보지 않는다 — v1.1 개발계획서의 FR-25
+  선행 조건을 완전히 충족하려면 다음 라운드에서 같은 원칙(공통 WHERE
+  조각을 목록·상세가 재사용)으로 이어서 메워야 한다. `Decision` 자체는
+  `visibility` 필드가 아예 없어, 필요하다면 필드 추가부터 시작해야 한다.
 - **역할별 홈 화면의 나머지**: 홈 화면에 담당자·운영 역할용 요약 카드는 이제
   있다("내 홈 화면" 절 참고). v0.1 §4.5(사업 책임자 화면의 예산·청구·성과
   탭)·§4.2(사무국 홈의 마감·지연 청구 등)가 그리는 전체 구성은 계약·청구·
@@ -3614,3 +3668,20 @@ npm run dev                  # http://localhost:3000
     `next build`(`prisma generate` 재실행 포함 — 관계가 선택에서 필수로
     바뀌어 생성된 타입도 다시 받아야 TS가 통과함) 통과. 검증 후 테스트
     데이터 삭제.
+  - 가시성 필터 적용 — Activity(FR-25 1단계, `src/lib/visibility.ts`):
+    스키마 변경 없음. 실제 `npm run dev` 서버에 `fetch`로 세션 쿠키를
+    실어 네 계정 유형(운영 역할 없는 일반 계정·`SECRETARIAT` 역할 보유
+    계정·`TEAM` 활동에 수락 상태로 배정된 참여자·그 활동의 책임자 본인)과
+    네 등급(`PENDING_REVIEW`·`MEMBER`·`TEAM`·`RESTRICTED`)의 활동을 만들어
+    확인: 일반 계정은 `/activities` 목록에서 `MEMBER`만 보이고 나머지
+    세 등급은 전혀 보이지 않음; 같은 계정이 `RESTRICTED` 활동 상세를
+    직접 URL로 열면 403이 아니라 404(존재 자체를 드러내지 않음)로
+    막힘; 그 활동의 책임자 본인은 같은 URL로 정상 접근됨; `TEAM` 활동에
+    수락 상태로 배정된 참여자는 그 활동을 목록에서 볼 수 있지만
+    `RESTRICTED` 활동은 여전히 못 봄; `SECRETARIAT` 역할 보유 계정은
+    네 등급 모두를 봄(운영 역할은 무제한 원칙); `/calendar`에 계획일정을
+    넣은 `RESTRICTED` 활동이 일반 계정의 달력에는 나타나지 않음;
+    `/my/contributions/new`의 "기록 대상" 드롭다운과 `/decisions`의
+    "회의" 목록 모두 `RESTRICTED` 활동 제목이 전혀 새지 않으면서 `MEMBER`
+    활동은 그대로 나타남을 확인. `npm run lint`, `next build` 통과.
+    검증 후 테스트 데이터 삭제.

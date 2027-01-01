@@ -3,17 +3,19 @@ import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
 import { ACTIVITY_OPERATIONS_ROLES, hasAnyRole } from "@/lib/auth/roles";
 import { ACTIVITY_STATUS_BADGE_TONE, ACTIVITY_STATUS_LABELS } from "@/lib/activity-labels";
+import { activityVisibilityWhere } from "@/lib/visibility";
 
 export const dynamic = "force-dynamic";
 
-// 활동 목록 — FR-04(활동 등록·조회). 열람 권한에 따른 필터링은 아직 없다:
-// 이 스켈레톤은 Prisma↔Next.js 연결을 확인하기 위한 것으로, 인증·권한이 붙기 전까지는
-// 임시로 archivedAt이 없는 모든 활동을 보여준다.
+// 활동 목록 — FR-04(활동 등록·조회) + FR-25(가시성 필터 적용 라운드).
+// 예전엔 "인증·권한이 붙기 전까지 임시로 전부 보여준다"는 스켈레톤이었는데,
+// `activityVisibilityWhere`로 실제 visibility 등급에 따른 필터를 건다.
 export default async function ActivitiesPage() {
   const active = await requireActiveSession();
+  const visibilityWhere = await activityVisibilityWhere(active.account.id);
   const [activities, canCreate] = await Promise.all([
     prisma.activity.findMany({
-      where: { archivedAt: null, supersededByActivityId: null },
+      where: { archivedAt: null, supersededByActivityId: null, ...visibilityWhere },
       orderBy: { createdAt: "desc" },
       take: 20,
     }),

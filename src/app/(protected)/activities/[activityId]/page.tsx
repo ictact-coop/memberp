@@ -21,6 +21,7 @@ import {
   availableTaskTransitions,
 } from "@/lib/task-status";
 import { EVALUATION_TIMING_LABELS } from "@/lib/education-labels";
+import { activityVisibilityWhere } from "@/lib/visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -61,8 +62,12 @@ export default async function ActivityDetailPage({
   const { activityId } = await params;
   const { error } = await searchParams;
 
-  const activity = await prisma.activity.findUnique({
-    where: { id: activityId },
+  // FR-25(가시성 필터 적용 라운드): 목록(/activities)과 같은 where 조각을
+  // 그대로 재사용한다 — 허용되지 않는 열람은 존재를 드러내지 않도록 404와
+  // 구분 없이 처리한다.
+  const visibilityWhere = await activityVisibilityWhere(active.account.id);
+  const activity = await prisma.activity.findFirst({
+    where: { id: activityId, ...visibilityWhere },
     include: {
       assignments: {
         include: { subject: { select: { name: true } } },

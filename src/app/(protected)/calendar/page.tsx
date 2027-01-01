@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
 import { DECISION_ROLES, hasAnyRole } from "@/lib/auth/roles";
 import { ACTIVITY_STATUS_BADGE_TONE, ACTIVITY_STATUS_LABELS } from "@/lib/activity-labels";
+import { activityVisibilityWhere } from "@/lib/visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -52,16 +53,24 @@ export default async function CalendarPage({
   // 활동: 계획 일정(plannedStartDate/plannedEndDate)이 있으면 그걸, 없으면
   // 실제 일정(actualStartDate/actualEndDate)을 쓴다 — 어느 쪽도 없으면 달력에
   // 올릴 날짜 자체가 없어 제외된다. 활동 조회는 /activities 목록과 같은
-  // 원칙으로 로그인한 누구에게나 열려 있다.
+  // 가시성 필터(FR-25, `activityVisibilityWhere`)를 쓴다 — 날짜 범위 조건도
+  // 이미 최상위 OR을 쓰고 있어 가시성 조건과 합칠 때는 AND로 감싼다(두
+  // 최상위 OR 키는 서로 덮어써서 같이 못 쓴다).
+  const visibilityWhere = await activityVisibilityWhere(active.account.id);
   const activities = await prisma.activity.findMany({
     where: {
       archivedAt: null,
       supersededByActivityId: null,
-      OR: [
-        { plannedStartDate: { lt: monthEnd }, plannedEndDate: { gte: monthStart } },
-        { plannedStartDate: { gte: monthStart, lt: monthEnd } },
-        { AND: [{ plannedStartDate: null }, { actualStartDate: { lt: monthEnd } }, { actualEndDate: { gte: monthStart } }] },
-        { AND: [{ plannedStartDate: null }, { actualStartDate: { gte: monthStart, lt: monthEnd } }] },
+      AND: [
+        {
+          OR: [
+            { plannedStartDate: { lt: monthEnd }, plannedEndDate: { gte: monthStart } },
+            { plannedStartDate: { gte: monthStart, lt: monthEnd } },
+            { AND: [{ plannedStartDate: null }, { actualStartDate: { lt: monthEnd } }, { actualEndDate: { gte: monthStart } }] },
+            { AND: [{ plannedStartDate: null }, { actualStartDate: { gte: monthStart, lt: monthEnd } }] },
+          ],
+        },
+        visibilityWhere,
       ],
     },
     select: {
