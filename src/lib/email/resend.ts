@@ -24,6 +24,25 @@ export async function sendLoginEmail(to: string, verifyUrl: string): Promise<voi
   });
 }
 
+export async function sendPasswordSetupEmail(to: string, setupUrl: string): Promise<void> {
+  if (!resendClient) {
+    console.log(`[dev-email] 비밀번호 설정 링크 (${to}): ${setupUrl}`);
+    return;
+  }
+
+  const from = process.env.EMAIL_FROM;
+  if (!from) {
+    throw new Error("EMAIL_FROM 환경변수가 설정되지 않았습니다.");
+  }
+
+  await resendClient.emails.send({
+    from,
+    to,
+    subject: "[공동체IT] 비밀번호 설정",
+    html: `<p>아래 링크를 눌러 비밀번호를 설정하세요. 15분 동안만 유효합니다.</p><p><a href="${setupUrl}">${setupUrl}</a></p><p>본인이 요청하지 않았다면 이 메일을 무시하세요.</p>`,
+  });
+}
+
 export async function sendInvitationEmail(to: string, acceptUrl: string): Promise<void> {
   if (!resendClient) {
     console.log(`[dev-email] 초대 링크 (${to}): ${acceptUrl}`);

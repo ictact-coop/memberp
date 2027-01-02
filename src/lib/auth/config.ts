@@ -10,6 +10,10 @@ export const RECOVERY_CODE_COUNT = 10;
 // 시도 제한이 없으면 브루트포스가 가능하다.
 export const LOGIN_REQUEST_RATE_LIMIT = { limit: 5, windowMs: 15 * 60 * 1000 };
 export const TOTP_VERIFY_RATE_LIMIT = { limit: 10, windowMs: 15 * 60 * 1000 };
+// 비밀번호 로그인 시도 속도 제한 — 이메일 발송이 없어 위 로그인 요청 제한보다
+// 느슨하게 잡되(실수로 몇 번 틀려도 막히지 않게), 여전히 무차별 대입은 막는다.
+export const PASSWORD_LOGIN_RATE_LIMIT = { limit: 8, windowMs: 15 * 60 * 1000 };
+export const MIN_PASSWORD_LENGTH = 10;
 
 // ADR-0002: 이 역할을 하나라도 가진 계정은 로그인 시 TOTP 2단계 인증을 통과해야 한다.
 export const ELEVATED_ROLES: PermissionRole[] = [
