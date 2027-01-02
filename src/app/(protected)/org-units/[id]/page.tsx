@@ -68,7 +68,7 @@ export default async function OrgUnitDetailPage({ params }: { params: Promise<{ 
       <div className="two-col" style={{ marginTop: 16 }}>
         <div className="stack">
           <section className="card">
-            <h2 style={{ fontSize: 16, margin: "0 0 4px" }}>소식</h2>
+            <h2 style={{ fontSize: 16, margin: "0 0 12px" }}>소식</h2>
             {posts.length === 0 ? (
               <p style={{ color: "var(--color-text-muted)", fontSize: 13 }}>아직 공유된 소식이 없습니다.</p>
             ) : (
@@ -94,7 +94,7 @@ export default async function OrgUnitDetailPage({ params }: { params: Promise<{ 
 
         <div className="stack">
           <section className="card">
-            <h2 style={{ fontSize: 16, margin: "0 0 4px" }}>최근 활동</h2>
+            <h2 style={{ fontSize: 16, margin: "0 0 12px" }}>최근 활동</h2>
             {activities.length === 0 ? (
               <p style={{ color: "var(--color-text-muted)", fontSize: 13 }}>이 단위가 주관한 활동이 없습니다.</p>
             ) : (

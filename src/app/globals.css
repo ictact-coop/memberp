@@ -107,6 +107,11 @@ main {
   color: rgba(255, 255, 255, 0.85);
   font-size: 13px;
   font-weight: 600;
+  background: none;
+  border: none;
+  padding: 6px 4px;
+  font-family: inherit;
+  cursor: pointer;
 }
 
 .top-bar-avatar {
@@ -120,6 +125,37 @@ main {
   color: var(--color-primary);
   font-weight: 700;
   font-size: 12px;
+  flex-shrink: 0;
+}
+
+/* 오른쪽 위 "내 정보"를 누르면 펼쳐지는 작은 드롭다운 — 데스크톱
+   사이드바에 있던 "내 정보" 그룹(내 프로필·내 알림·내 변경 이력)이
+   여기로 옮겨와 중복을 없앴다. */
+.top-bar-profile-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 160px;
+  background: var(--color-surface);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-card);
+  padding: 6px;
+  z-index: 50;
+}
+
+.top-bar-profile-menu a {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.top-bar-profile-menu a:hover {
+  background: var(--color-accent);
+  color: var(--color-primary);
 }
 
 main:has(.top-bar) {
@@ -147,8 +183,12 @@ main:has(.top-bar) {
     padding-bottom: 0;
   }
 
+  /* 모바일 기준 max-width(720px)를 데스크톱에서도 그대로 쓰면 사이드바를
+     더한 너비가 넓은 화면에서 오른쪽에 큰 빈 공간을 남긴다 — 화면 폭을
+     어느 정도 따라가도록 넉넉한 상한(1200px)만 두고 풀어준다. */
   main:has(.desktop-sidebar) {
     margin-left: 292px;
+    max-width: 1200px;
   }
 
   .bottom-nav {
@@ -262,6 +302,15 @@ label {
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   padding: 16px;
+}
+
+/* 카드 제목(h2) + "전체 보기" 같은 링크를 한 줄에 배치하는 공통 헤더 —
+   제목 바로 아래로 목록이 붙어 보이지 않도록 아래쪽 여백을 꼭 둔다. */
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
 }
 
 .card-list {
