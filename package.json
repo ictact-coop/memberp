@@ -15,7 +15,8 @@
     "prisma:studio": "prisma studio",
     "bootstrap-admin": "tsx prisma/bootstrap-admin.ts",
     "seed-sample-data": "tsx prisma/seed-sample-data.ts",
-    "seed-social-feed": "tsx prisma/seed-social-feed.ts"
+    "seed-social-feed": "tsx prisma/seed-social-feed.ts",
+    "seed-demo-data": "tsx prisma/seed-demo-data.ts"
   },
   "repository": {
     "type": "git",
