@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { getMenuIcon } from "@/lib/menu-icons";
 
 // v0.2 §2.1 모바일 기본 메뉴(홈/참여할 일/기록하기/우리 조합/내 정보) 그대로
 // 두고, "메뉴"(전체 사이트 지도, /menu)를 더했다 — R1 때는 이 5개가 전부
@@ -39,27 +40,33 @@ export function BottomNav() {
       {/* main의 max-width(720px)에 맞춰 중앙 정렬한다 — 넓은 화면에서 바가
           가운데 콘텐츠와 분리된 채 화면 끝까지 늘어나 눈에 덜 띄는 문제를
           줄인다. */}
-      <div style={{ display: "flex", maxWidth: 720, margin: "0 auto", padding: "6px 3px" }}>
+      <div style={{ display: "flex", maxWidth: 720, margin: "0 auto", padding: "8px 4px" }}>
         {NAV_ITEMS.map((item) => {
           const active =
             item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+          const Icon = getMenuIcon(item.href);
           return (
             <Link
               key={item.href}
               href={item.href}
               style={{
                 flex: 1,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 3,
                 textAlign: "center",
-                padding: "8px 4px",
+                padding: "7px 2px",
                 margin: "0 2px",
                 borderRadius: 10,
-                fontSize: 12,
+                fontSize: 11,
                 textDecoration: "none",
                 fontWeight: active ? 700 : 500,
                 color: active ? "var(--color-primary)" : "#59675f",
                 background: active ? "var(--color-accent)" : "transparent",
               }}
             >
+              <Icon size={19} />
               {item.label}
             </Link>
           );
