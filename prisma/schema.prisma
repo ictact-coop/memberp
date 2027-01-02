@@ -57,6 +57,7 @@ enum InvitationStatus {
 // ADR-0002: 토큰을 발급 목적별로 구분해, 로그인용 토큰이 다른 용도로 재사용되지 않게 한다.
 enum LoginTokenPurpose {
   LOGIN
+  PASSWORD_SETUP
 }
 
 // v1.0 §3 역할표
@@ -418,6 +419,12 @@ model Account {
   // 비밀키는 애플리케이션이 암호화해 저장한다 — 평문 저장 금지.
   totpSecretCiphertext String?
   totpEnabledAt        DateTime?
+
+  // 시스템 관리자(SYSTEM_ADMIN)를 뺀 모든 역할의 기본 로그인 방식 — scrypt로
+  // 해시한 값만 저장한다(평문 저장 금지). 아직 설정하지 않았다면 null이고,
+  // 그동안은 /login/password-setup에서 보낸 이메일 링크로만 설정할 수 있다.
+  // 시스템 관리자는 이 필드를 쓰지 않고 계속 로그인 링크만 쓴다(src/lib/auth/login.ts).
+  passwordHash String?
 
   lastLoginAt DateTime?
   createdAt   DateTime  @default(now())

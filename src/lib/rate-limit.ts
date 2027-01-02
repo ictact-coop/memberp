@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 
-export type RateLimitScope = "login_request" | "totp_verify";
+export type RateLimitScope = "login_request" | "totp_verify" | "password_login" | "password_setup_request";
 
 interface RateLimitOptions {
   limit: number;

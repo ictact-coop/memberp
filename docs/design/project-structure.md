@@ -4342,3 +4342,56 @@ npm run dev                  # http://localhost:3000
   회의·결정(회의 1건·결정 2건·담당 업무 연결까지)·계약·청구·
   거래(입출금)·지표·성과·일정 달력 화면을 전부 스크린샷으로 확인 —
   모두 꾸며낸 빈 화면이 아니라 실제 데이터가 채워져 보임.
+
+## 비밀번호 로그인 (`/login`, `/login/password-setup`, ADR-0002 확장)
+
+R1부터 유일한 로그인 방식이던 이메일 로그인 링크를, 시스템 관리자
+(`SYSTEM_ADMIN`)만 빼고 나머지 모든 역할은 이메일+비밀번호로 바꿨다 —
+매번 메일함을 열어야 하는 번거로움을 없애되, 가장 강한 권한을 가진
+역할은 기존 방식을 그대로 유지해 위험을 줄였다.
+
+- **`Account.passwordHash`**(nullable): scrypt로 해시한 값만 저장한다
+  (`src/lib/auth/password.ts` — `hashPassword`/`verifyPassword`, `salt:key`
+  16진수 문자열 하나로). bcrypt 등 새 의존성을 더하지 않고 이 프로젝트가
+  이미 쓰던 `node:crypto`만 쓴다(`crypto.ts`의 토큰 해시·TOTP 암호화와
+  같은 원칙).
+- **`/api/auth/login`**: 이메일로 먼저 그 계정이 `SYSTEM_ADMIN`인지
+  본다(계정이 없으면 아닌 것으로 취급). 맞으면 비밀번호를 무시하고
+  기존 로그인 링크 흐름 그대로(`requestLoginLink`) 보낸다. 아니면
+  비밀번호를 확인하고(`attemptPasswordLogin`) 맞으면 그 자리에서
+  세션을 만든다 — `ELEVATED_ROLES`(사무국·재무 담당자·이사회·위원회)는
+  비밀번호 로그인 경로에서도 TOTP 2단계 인증을 그대로 요구한다(시스템
+  관리자만 비밀번호 자체를 안 쓸 뿐, TOTP 요구사항은 바뀌지 않았다).
+  계정이 없거나 비밀번호가 없거나 틀렸거나 — 셋 다 `invalid_credentials`
+  라는 같은 에러로 돌려보내 이메일 존재 여부가 새지 않게 한다(기존
+  로그인 링크의 "계정 없어도 성공한 것처럼 보이기"와 같은 원칙).
+  `attemptPasswordLogin` 자신도 `SYSTEM_ADMIN`이면 거부한다 — 라우트의
+  분기가 뚫려도 이중으로 막히게.
+- **`PASSWORD_SETUP`**(`LoginTokenPurpose`에 추가): 비밀번호를 처음
+  설정하거나(아직 아무 계정도 `passwordHash`가 없었다) 잊었을 때 쓰는
+  이메일 링크. 기존 `LoginToken` 테이블·TTL(15분)·해시 저장 방식을
+  그대로 재사용하고 `purpose`로만 구분한다 — 로그인 링크가 비밀번호
+  설정에 쓰이거나 그 반대로 쓰이지 못하게. `/login/password-setup`은
+  토큰 유무로 "이메일 입력" 폼과 "새 비밀번호 설정" 폼을 가른다(`/login`이
+  토큰 유무로 화면을 가르는 것과 같은 패턴). 확정되면(`confirmPasswordSetup`)
+  비밀번호 저장과 동시에 로그인까지 끝낸다(TOTP 분기 포함, `consumeLoginToken`과
+  같은 후속 처리). `requestPasswordSetupLink`도 `SYSTEM_ADMIN` 계정에는
+  조용히 아무 일도 하지 않는다(관리자가 쓸 일이 없는 기능이라 존재
+  노출만 막아둔다).
+  비밀번호는 10자 이상이어야 하고(`MIN_PASSWORD_LENGTH`), 설정·확인 두
+  입력이 같아야 한다 — 틀리면 토큰은 그대로 살려둔 채 같은 링크로
+  돌려보낸다(토큰을 낭비하지 않도록).
+  속도 제한은 로그인 링크 요청과 분리된 버킷(`password_login`,
+  `password_setup_request`)을 쓴다 — 비밀번호 시도는 메일 발송 비용이
+  없어 무차별 대입 위험이 더 크다.
+- 검증: `npx eslint .`, `npx tsc --noEmit`, `next build` 통과. 로컬
+  서버에 실제 POST 요청을 보내 끝까지 확인 — (1) 비밀번호 미설정
+  계정이 설정 링크로 비밀번호를 만들고 바로 로그인됨(일반 역할, TOTP
+  불필요), (2) 같은 흐름을 `SECRETARIAT`+`FINANCE` 보유 계정으로 하면
+  `needs_totp_setup`으로 빠짐, (3) 올바른 비밀번호로 재로그인 성공·
+  틀린 비밀번호는 `invalid_credentials`, (4) 같은 계정에 `SYSTEM_ADMIN`을
+  임시로 얹으면 비밀번호를 무시하고 로그인 링크 메일이 나감(관리자
+  예외가 실제로 동작), (5) 비밀번호가 너무 짧음·두 입력 불일치·이미
+  쓴 토큰 재사용을 각각 에러로 막음. Playwright로 `/login`(비밀번호
+  입력칸 추가)·`/login/password-setup`(이메일 입력·새 비밀번호 설정
+  두 화면)을 스크린샷으로 확인.
