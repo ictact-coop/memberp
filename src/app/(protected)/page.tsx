@@ -307,7 +307,7 @@ export default async function HomePage() {
       <div className="two-col" style={{ marginTop: 16 }}>
         <div className="stack">
           <section className="card">
-            <div className="section-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div className="section-header">
               <h2 style={{ fontSize: 16, margin: 0 }}>최근 조합 소식</h2>
               <Link href="/posts" style={{ fontSize: 13, fontWeight: 600 }}>
                 모든 소식 →
@@ -351,7 +351,7 @@ export default async function HomePage() {
 
         <div className="stack">
           <section className="card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div className="section-header">
               <h2 style={{ fontSize: 16, margin: 0 }}>이번 주 조합 일정</h2>
               <Link href="/calendar" style={{ fontSize: 13, fontWeight: 600 }}>
                 달력 →
@@ -383,7 +383,7 @@ export default async function HomePage() {
           </section>
 
           <section className="card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div className="section-header">
               <h2 style={{ fontSize: 16, margin: 0 }}>활동단위</h2>
               <Link href="/org-units" style={{ fontSize: 13, fontWeight: 600 }}>
                 전체 보기 →
@@ -418,7 +418,7 @@ export default async function HomePage() {
           </section>
 
           <section className="card point-card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div className="section-header">
               <h2 style={{ fontSize: 16, margin: 0 }}>나의 참여</h2>
               <Link href="/my/participation" style={{ fontSize: 13, fontWeight: 600 }}>
                 내 기록 →
