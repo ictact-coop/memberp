@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { MenuGroup } from "@/lib/site-menu";
 import { getMenuIcon } from "@/lib/menu-icons";
+import { pickActiveHref } from "@/lib/nav-active";
 
 // DesktopSidebar(서버 컴포넌트, 역할별 메뉴 구성)가 넘겨준 그룹을 받아
 // 현재 경로에 따라 활성 항목을 표시하는 클라이언트 부분만 분리했다 —
@@ -11,6 +12,10 @@ import { getMenuIcon } from "@/lib/menu-icons";
 // 파일에 둘 수 없다(BottomNav가 이미 이 경계를 가지고 있는 것과 같은 이유).
 export function DesktopSidebarNav({ groups }: { groups: MenuGroup[] }) {
   const pathname = usePathname();
+  const activeHref = pickActiveHref(
+    pathname,
+    groups.flatMap((group) => group.links.map((link) => link.href)),
+  );
 
   return (
     <nav>
@@ -29,8 +34,7 @@ export function DesktopSidebarNav({ groups }: { groups: MenuGroup[] }) {
             {group.title}
           </div>
           {group.links.map((link) => {
-            const active =
-              link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
+            const active = link.href === activeHref;
             const Icon = getMenuIcon(link.href);
             return (
               <Link

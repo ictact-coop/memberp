@@ -78,7 +78,7 @@ export async function buildMenuGroups(accountId: string): Promise<MenuGroup[]> {
     {
       title: "내 정보",
       links: [
-        { href: "/my/profile", label: "내 프로필", description: "연락처·알림 수신 동의·탈퇴 신청" },
+        { href: "/my/profile", label: "내 프로필", description: "연락처·알림 수신 동의·계정 삭제 신청" },
         { href: "/my/notifications", label: "내 알림", description: "보완 요청·배정 변경 등 받은 알림" },
         { href: "/my/audit-log", label: "내 변경 이력", description: "내 기여·활동 기록이 바뀐 이력" },
       ],

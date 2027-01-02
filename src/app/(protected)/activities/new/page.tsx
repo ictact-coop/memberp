@@ -18,13 +18,19 @@ const ERROR_MESSAGES: Record<string, string> = {
 // 자체는 그대로 NOT NULL이라 값이 아예 없는 게 아니라 "빈 값/기본값"으로
 // 채워지는 것이다(자세한 내용은 /api/activities/create 참고). 상위 활동·
 // 예산은 원래도 선택 입력이었다.
+// YYYY-MM-DD 형식인지만 거칠게 확인한다 — 어차피 <input type="date">의
+// 기본값 제안일 뿐이라 틀려도 입력칸이 비거나 무시될 뿐, 실제 저장은
+// /api/activities/create가 그 쪽 검증을 그대로 다시 거친다.
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 export default async function NewActivityPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; date?: string }>;
 }) {
   await requireRole(ACTIVITY_OPERATIONS_ROLES);
-  const { error } = await searchParams;
+  const { error, date } = await searchParams;
+  const defaultStartDate = date && DATE_PATTERN.test(date) ? date : undefined;
 
   const [accounts, activities] = await Promise.all([
     prisma.account.findMany({
@@ -160,6 +166,7 @@ export default async function NewActivityPage({
           id="plannedStartDate"
           name="plannedStartDate"
           type="date"
+          defaultValue={defaultStartDate}
           style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
         />
 

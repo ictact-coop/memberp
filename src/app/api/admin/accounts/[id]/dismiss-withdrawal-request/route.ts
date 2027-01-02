@@ -40,7 +40,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         action: "UPDATE",
         actorAccountId: active.account.id,
         afterData: { withdrawalRequested: false },
-        reason: "탈퇴 신청 처리 안 함(관리자)",
+        reason: "계정 삭제 신청 처리 안 함(관리자)",
       },
     });
   });

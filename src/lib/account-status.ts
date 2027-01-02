@@ -4,7 +4,7 @@ export const ACCOUNT_STATUS_LABELS: Record<AccountStatus, string> = {
   PENDING: "대기",
   ACTIVE: "활성",
   SUSPENDED: "정지됨",
-  WITHDRAWN: "탈퇴함",
+  WITHDRAWN: "삭제됨",
 };
 
 export const ACCOUNT_STATUS_BADGE_TONE: Record<AccountStatus, string> = {
@@ -40,8 +40,8 @@ export const ACCOUNT_STATUS_ACTION_LABELS: Record<AccountStatusAction, string> =
   activate: "활성화",
   suspend: "정지",
   reactivate: "재활성화",
-  withdraw: "탈퇴 처리",
-  rejoin: "재가입 처리",
+  withdraw: "계정 삭제 처리",
+  rejoin: "계정 복구",
 };
 
 export function availableAccountStatusActions(status: AccountStatus): AccountStatusAction[] {

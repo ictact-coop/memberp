@@ -48,7 +48,7 @@ export default async function AccountsPage({
     <section>
       <h1 style={{ fontSize: 20, marginBottom: 4 }}>계정 상태 관리</h1>
       <p style={{ color: "var(--color-text-muted)", fontSize: 13, marginTop: 0 }}>
-        계정을 정지·재활성화·탈퇴 처리합니다. 정지·탈퇴된 계정은 그 즉시(이미 로그인된
+        계정을 정지·재활성화·삭제 처리합니다. 정지·삭제된 계정은 그 즉시(이미 로그인된
         세션 포함) 접근이 막힙니다.
       </p>
       {error && ERROR_MESSAGES[error] && <p style={{ color: "#c0392b" }}>{ERROR_MESSAGES[error]}</p>}
@@ -89,7 +89,7 @@ export default async function AccountsPage({
                   )}
                   {account.withdrawalRequestedAt && (
                     <span className="badge badge-red">
-                      탈퇴 신청됨 ({account.withdrawalRequestedAt.toISOString().slice(0, 10)})
+                      계정 삭제 신청됨 ({account.withdrawalRequestedAt.toISOString().slice(0, 10)})
                     </span>
                   )}
                 </div>
@@ -100,7 +100,7 @@ export default async function AccountsPage({
                 )}
                 {account.withdrawalRequestReason && (
                   <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginTop: 2 }}>
-                    탈퇴 신청 사유: {account.withdrawalRequestReason}
+                    계정 삭제 신청 사유: {account.withdrawalRequestReason}
                   </div>
                 )}
                 {isSelf ? (
@@ -170,7 +170,7 @@ export default async function AccountsPage({
                         style={{ marginTop: 10 }}
                       >
                         <button type="submit" className="btn-outline" style={{ padding: "6px 12px", fontSize: 13 }}>
-                          탈퇴 신청 처리 안 함
+                          계정 삭제 신청 처리 안 함
                         </button>
                       </form>
                     )}
