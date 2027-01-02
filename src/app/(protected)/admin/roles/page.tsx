@@ -1,10 +1,11 @@
 import type { ScopeType } from "@prisma/client";
 import { requireRole } from "@/lib/auth/roles";
 import { prisma } from "@/lib/prisma";
-import { ROLE_LABELS, SCOPE_TYPE_LABELS } from "@/lib/role-labels";
+import { ROLE_DESCRIPTIONS, ROLE_LABELS, SCOPE_TYPE_LABELS } from "@/lib/role-labels";
 
 const ERROR_MESSAGES: Record<string, string> = {
   invalid: "선택한 계정 또는 역할을 확인할 수 없습니다.",
+  no_roles: "역할을 하나 이상 고르세요.",
   scope_ambiguous: "활동과 기구를 동시에 선택할 수 없습니다. 하나만 고르세요.",
   invalid_scope: "선택한 활동 또는 입력한 기구 ID를 확인할 수 없습니다.",
   self_lockout: "본인의 마지막 관리자 권한은 스스로 종료할 수 없습니다. 다른 관리자에게 요청하세요.",
@@ -94,21 +95,22 @@ export default async function AdminRolesPage({
           ))}
         </select>
 
-        <label htmlFor="role" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
-          역할
-        </label>
-        <select
-          id="role"
-          name="role"
-          required
-          style={{ width: "100%", padding: 10, fontSize: 16, marginBottom: 12 }}
-        >
-          {Object.entries(ROLE_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <fieldset style={{ border: "1px solid var(--color-border)", borderRadius: 8, padding: 12, marginBottom: 12 }}>
+          <legend style={{ fontSize: 14 }}>역할 — 한 번에 여러 개를 고를 수 있습니다</legend>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {Object.entries(ROLE_LABELS).map(([value, label]) => (
+              <div key={value} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 14 }}>
+                <input type="checkbox" id={`role-${value}`} name="roles" value={value} style={{ marginTop: 3 }} />
+                <label htmlFor={`role-${value}`}>
+                  <strong>{label}</strong>
+                  <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 2, fontWeight: 400 }}>
+                    {ROLE_DESCRIPTIONS[value as keyof typeof ROLE_DESCRIPTIONS]}
+                  </div>
+                </label>
+              </div>
+            ))}
+          </div>
+        </fieldset>
 
         <label htmlFor="scopeActivityId" style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
           범위를 특정 활동으로 제한 — 전체 범위면 "선택 안 함"을 둡니다

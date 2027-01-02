@@ -19,16 +19,22 @@ export async function POST(request: Request) {
 
   const formData = await request.formData();
   const accountId = formData.get("accountId");
-  const roleRaw = formData.get("role");
+  // 체크박스라 같은 이름(roles)으로 여러 값이 올 수 있다 — 한 번의 제출로
+  // 같은 계정에 여러 역할을 동시에 부여할 수 있게 한다(겸임을 1회씩
+  // 나눠 제출하지 않아도 되게).
+  const rolesRaw = formData.getAll("roles");
+  const validRoleValues = new Set(Object.values(PermissionRole) as string[]);
+  const roles = rolesRaw.filter((r): r is string => typeof r === "string" && validRoleValues.has(r));
   const scopeActivityIdRaw = formData.get("scopeActivityId");
   const scopeOrgUnitIdRaw = formData.get("scopeOrgUnitId");
   const startDateRaw = formData.get("startDate");
   const endDateRaw = formData.get("endDate");
 
-  const isValidRole =
-    typeof roleRaw === "string" && (Object.values(PermissionRole) as string[]).includes(roleRaw);
-  if (typeof accountId !== "string" || !accountId || !isValidRole) {
+  if (typeof accountId !== "string" || !accountId) {
     return NextResponse.redirect(new URL("/admin/roles?error=invalid", request.url));
+  }
+  if (roles.length === 0) {
+    return NextResponse.redirect(new URL("/admin/roles?error=no_roles", request.url));
   }
 
   const targetAccount = await prisma.account.findUnique({ where: { id: accountId } });
@@ -68,16 +74,16 @@ export async function POST(request: Request) {
     typeof startDateRaw === "string" && startDateRaw ? new Date(startDateRaw) : new Date();
   const endDate = typeof endDateRaw === "string" && endDateRaw ? new Date(endDateRaw) : null;
 
-  await prisma.permissionGrant.create({
-    data: {
+  await prisma.permissionGrant.createMany({
+    data: roles.map((role) => ({
       accountId,
-      role: roleRaw as PermissionRole,
+      role: role as PermissionRole,
       scopeType,
       scopeId,
       startDate,
       endDate,
       grantedByAccountId: active.account.id,
-    },
+    })),
   });
 
   return NextResponse.redirect(new URL("/admin/roles", request.url));
