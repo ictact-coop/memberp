@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth/session";
-import { DECISION_ROLES, hasAnyRole } from "@/lib/auth/roles";
+import { ACTIVITY_OPERATIONS_ROLES, DECISION_ROLES, hasAnyRole } from "@/lib/auth/roles";
 import { ACTIVITY_STATUS_BADGE_TONE, ACTIVITY_STATUS_LABELS } from "@/lib/activity-labels";
 import { activityVisibilityWhere } from "@/lib/visibility";
 
@@ -49,6 +49,10 @@ export default async function CalendarPage({
   const next = addMonths(year, month, 1);
 
   const canSeeDecisionTasks = await hasAnyRole(active.account.id, DECISION_ROLES);
+  // 활동 등록 권한이 있는 사람만 달력에서 바로 등록 진입점(상단 버튼·칸별
+  // "+")을 본다 — 없는 사람에게 보여줘봐야 /activities/new에서
+  // requireRole에 막혀 돌아올 뿐이다.
+  const canCreateActivity = await hasAnyRole(active.account.id, ACTIVITY_OPERATIONS_ROLES);
 
   // 활동: 계획 일정(plannedStartDate/plannedEndDate)이 있으면 그걸, 없으면
   // 실제 일정(actualStartDate/actualEndDate)을 쓴다 — 어느 쪽도 없으면 달력에
@@ -164,10 +168,19 @@ export default async function CalendarPage({
 
   return (
     <section>
-      <h1 style={{ fontSize: 20, marginBottom: 4 }}>일정 달력</h1>
-      <p style={{ color: "var(--color-text-muted)", fontSize: 13, marginTop: 0 }}>
-        활동 일정과(내가 볼 수 있는) 세부 활동(업무) 기한을 달마다 모아 봅니다.
-      </p>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+        <div>
+          <h1 style={{ fontSize: 20, marginBottom: 4 }}>일정 달력</h1>
+          <p style={{ color: "var(--color-text-muted)", fontSize: 13, marginTop: 0 }}>
+            활동 일정과(내가 볼 수 있는) 세부 활동(업무) 기한을 달마다 모아 봅니다.
+          </p>
+        </div>
+        {canCreateActivity && (
+          <Link href="/activities/new" className="btn-link" style={{ flexShrink: 0 }}>
+            새 활동 등록
+          </Link>
+        )}
+      </div>
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "12px 0" }}>
         <Link href={`/calendar?year=${prev.year}&month=${prev.month + 1}`} style={{ fontWeight: 600 }}>
@@ -222,8 +235,23 @@ export default async function CalendarPage({
                     >
                       {date && (
                         <>
-                          <div style={{ fontSize: 12, fontWeight: isToday ? 700 : 500, marginBottom: 2 }}>
-                            {date.getUTCDate()}
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 2 }}>
+                            <span style={{ fontSize: 12, fontWeight: isToday ? 700 : 500 }}>{date.getUTCDate()}</span>
+                            {canCreateActivity && (
+                              <Link
+                                href={`/activities/new?date=${key}`}
+                                title="이 날짜로 새 활동 등록"
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  color: "var(--color-primary)",
+                                  textDecoration: "none",
+                                  padding: "0 4px",
+                                }}
+                              >
+                                +
+                              </Link>
+                            )}
                           </div>
                           {entries.slice(0, 3).map((entry, i) => {
                             const href =

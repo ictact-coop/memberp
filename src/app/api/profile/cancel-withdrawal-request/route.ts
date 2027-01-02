@@ -25,7 +25,7 @@ export async function POST(request: Request) {
         action: "UPDATE",
         actorAccountId: active.account.id,
         afterData: { withdrawalRequested: false },
-        reason: "탈퇴 신청 취소(본인)",
+        reason: "계정 삭제 신청 취소(본인)",
       },
     });
   });

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getMenuIcon } from "@/lib/menu-icons";
+import { pickActiveHref } from "@/lib/nav-active";
 
 // v0.2 §2.1 모바일 기본 메뉴(홈/참여할 일/기록하기/우리 조합/내 정보) 그대로
 // 두고, "메뉴"(전체 사이트 지도, /menu)를 더했다 — R1 때는 이 5개가 전부
@@ -23,6 +24,10 @@ const NAV_ITEMS = [
 
 export function BottomNav() {
   const pathname = usePathname();
+  const activeHref = pickActiveHref(
+    pathname,
+    NAV_ITEMS.map((item) => item.href),
+  );
 
   return (
     <nav
@@ -42,8 +47,7 @@ export function BottomNav() {
           줄인다. */}
       <div style={{ display: "flex", maxWidth: 720, margin: "0 auto", padding: "8px 4px" }}>
         {NAV_ITEMS.map((item) => {
-          const active =
-            item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+          const active = item.href === activeHref;
           const Icon = getMenuIcon(item.href);
           return (
             <Link

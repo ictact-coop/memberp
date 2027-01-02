@@ -35,7 +35,7 @@ export async function POST(request: Request) {
         action: "UPDATE",
         actorAccountId: active.account.id,
         afterData: { withdrawalRequested: true },
-        reason: reason ? `탈퇴 신청: ${reason}` : "탈퇴 신청",
+        reason: reason ? `계정 삭제 신청: ${reason}` : "계정 삭제 신청",
       },
     });
 
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
         data: admins.map((admin) => ({
           accountId: admin.id,
           type: "GENERIC",
-          title: `탈퇴 신청: ${active.account.email ?? active.account.phone}`,
+          title: `계정 삭제 신청: ${active.account.email ?? active.account.phone}`,
           body: reason ?? "(사유를 남기지 않음)",
           status: "SENT",
           sentAt: now,
