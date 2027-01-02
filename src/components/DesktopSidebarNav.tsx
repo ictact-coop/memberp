@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { MenuGroup } from "@/lib/site-menu";
+import { getMenuIcon } from "@/lib/menu-icons";
 
 // DesktopSidebar(서버 컴포넌트, 역할별 메뉴 구성)가 넘겨준 그룹을 받아
 // 현재 경로에 따라 활성 항목을 표시하는 클라이언트 부분만 분리했다 —
@@ -14,7 +15,7 @@ export function DesktopSidebarNav({ groups }: { groups: MenuGroup[] }) {
   return (
     <nav>
       {groups.map((group) => (
-        <div key={group.title} style={{ marginBottom: 18 }}>
+        <div key={group.title} style={{ marginBottom: 24 }}>
           <div
             style={{
               fontSize: 11,
@@ -22,7 +23,7 @@ export function DesktopSidebarNav({ groups }: { groups: MenuGroup[] }) {
               letterSpacing: "0.02em",
               color: "var(--color-text-faint)",
               textTransform: "uppercase",
-              margin: "0 0 6px",
+              margin: "0 0 8px",
             }}
           >
             {group.title}
@@ -30,14 +31,17 @@ export function DesktopSidebarNav({ groups }: { groups: MenuGroup[] }) {
           {group.links.map((link) => {
             const active =
               link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
+            const Icon = getMenuIcon(link.href);
             return (
               <Link
                 key={link.href}
                 href={link.href}
                 style={{
-                  display: "block",
-                  padding: "7px 10px",
-                  margin: "0 -10px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: "9px 10px",
+                  margin: "0 -10px 2px",
                   borderRadius: 8,
                   fontSize: 14,
                   textDecoration: "none",
@@ -46,6 +50,7 @@ export function DesktopSidebarNav({ groups }: { groups: MenuGroup[] }) {
                   background: active ? "var(--color-accent)" : "transparent",
                 }}
               >
+                <Icon size={17} />
                 {link.label}
               </Link>
             );

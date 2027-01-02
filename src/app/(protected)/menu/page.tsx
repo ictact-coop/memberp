@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireActiveSession } from "@/lib/auth/session";
 import { buildMenuGroups } from "@/lib/site-menu";
+import { getMenuIcon } from "@/lib/menu-icons";
 
 export const dynamic = "force-dynamic";
 
@@ -24,19 +25,41 @@ export default async function MenuPage() {
       </p>
 
       {groups.map((group) => (
-        <div key={group.title} style={{ marginTop: 20 }}>
-          <h2 style={{ fontSize: 15, marginBottom: 8 }}>{group.title}</h2>
-          <ul className="card-list">
-            {group.links.map((link) => (
-              <li key={link.href} className="card">
-                <Link href={link.href} style={{ textDecoration: "none" }}>
-                  <strong>{link.label}</strong>
-                  <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 2 }}>
-                    {link.description}
-                  </div>
-                </Link>
-              </li>
-            ))}
+        <div key={group.title} style={{ marginTop: 26 }}>
+          <h2 style={{ fontSize: 15, marginBottom: 10 }}>{group.title}</h2>
+          <ul className="card-list" style={{ gap: 10 }}>
+            {group.links.map((link) => {
+              const Icon = getMenuIcon(link.href);
+              return (
+                <li key={link.href} className="card">
+                  <Link
+                    href={link.href}
+                    style={{ textDecoration: "none", display: "flex", gap: 12, alignItems: "flex-start" }}
+                  >
+                    <span
+                      style={{
+                        flexShrink: 0,
+                        width: 34,
+                        height: 34,
+                        borderRadius: 10,
+                        background: "var(--color-accent)",
+                        color: "var(--color-primary)",
+                        display: "grid",
+                        placeItems: "center",
+                      }}
+                    >
+                      <Icon size={18} />
+                    </span>
+                    <span>
+                      <strong>{link.label}</strong>
+                      <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 3 }}>
+                        {link.description}
+                      </div>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ))}
