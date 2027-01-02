@@ -4267,3 +4267,33 @@ npm run dev                  # http://localhost:3000
   모바일(390px) 홈 화면 스크린샷에서 공유글 행이 와이어프레임처럼
   배지·요약·댓글 수까지 보이고 밑줄이 사라졌음을 확인, `/posts` 목록도
   같은 수정으로 밑줄이 없어지고 레이아웃이 그대로 유지됨을 확인.
+
+## 역할 부여를 체크박스로(한 번에 여러 역할), 역할별 설명 추가
+
+`PermissionGrant`는 원래도 계정 하나가 역할을 여러 개 동시에 가질 수
+있는 구조였다(행을 여러 개 쌓으면 된다) — 다만 `/admin/roles`의 부여
+폼이 역할을 한 번에 하나만 고르는 `<select>`라서, 겸임을 주려면 같은
+계정·같은 범위로 폼을 여러 번 제출해야 했다. 그 제약을 없애고, 역할을
+고를 때 그 역할이 어떤 성격이고 어떤 권한·책임을 갖는지 바로 보이게
+했다.
+
+- **체크박스 다중 선택**: `<select name="role">` 하나를 역할마다 체크박스
+  하나씩(`name="roles"`, 같은 이름으로 여러 개 제출)로 바꿨다. API
+  (`/api/admin/roles/grant`)는 `formData.getAll("roles")`로 선택된
+  역할들을 받아 `permissionGrant.createMany`로 한 번에 만든다 — 범위
+  (활동/기구)·시작일·종료일은 한 번 고르면 선택한 역할 전부에 똑같이
+  적용된다. 하나도 고르지 않고 제출하면 `no_roles` 에러로 막는다.
+- **역할별 설명(`ROLE_DESCRIPTIONS`, `role-labels.ts`)**: v0.1 §4.10
+  권한표와 실제 코드의 역할별 권한 상수(`ACTIVITY_OPERATIONS_ROLES`,
+  `DECISION_ROLES`, `FINANCE_ROLES` 등)를 근거로 8개 역할 각각의 성격·
+  권한·책임을 한두 문장으로 적어 체크박스 옆에 보여준다. TOTP 2단계
+  인증이 필수인 역할(`ELEVATED_ROLES` — 사무국·재무 담당자·이사회·
+  위원회·시스템 관리자)에는 그 사실도 같이 적었다.
+- 접근성: 체크박스+설명을 한 `<label>`로 감쌌더니 `jsx-a11y/
+  label-has-associated-control`이 걸려서, 체크박스에 `id`를 주고
+  `<label htmlFor>`로 명시적으로 연결하는 방식으로 바꿨다.
+- 검증: `npm run lint`, `next build` 통과. 로컬 서버에 실제 POST 요청을
+  보내 `roles=FINANCE&roles=BOARD`처럼 같은 이름으로 여러 값을 보내면
+  한 번에 두 `PermissionGrant` 행이 같은 계정에 생성됨을 확인(원산지
+  검증 미들웨어 때문에 `origin` 헤더를 같이 보내야 했다). Playwright로
+  `/admin/roles` 화면에서 8개 역할 체크박스와 설명이 모두 보임을 확인.
